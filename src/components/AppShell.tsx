@@ -1,15 +1,24 @@
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import type { BrandSettings } from '../lib/domain/brand';
 import { roleLabel, type StaffRecord } from '../lib/domain/staff';
 import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
+import { BrandLogo } from './BrandLogo';
+import { BrandSettingsForm } from './BrandSettingsForm';
 
 interface AppShellProps {
   staff: StaffRecord;
+  settings: BrandSettings;
+  onSubmitSettings: (values: BrandSettings) => Promise<void> | void;
+  onUploadLogo: (file: File) => Promise<string>;
   onSignOut: () => Promise<void> | void;
   signingOut?: boolean;
 }
 
-type StaffSummaryProps = AppShellProps;
+type StaffSummaryProps = Pick<
+  AppShellProps,
+  'staff' | 'onSignOut' | 'signingOut'
+>;
 
 function StaffSummary({ staff, onSignOut, signingOut }: StaffSummaryProps) {
   return (
@@ -54,7 +63,14 @@ function NavList({ items, activePage, onSelect }: NavListProps) {
   );
 }
 
-export function AppShell({ staff, onSignOut, signingOut = false }: AppShellProps) {
+export function AppShell({
+  staff,
+  settings,
+  onSubmitSettings,
+  onUploadLogo,
+  onSignOut,
+  signingOut = false,
+}: AppShellProps) {
   const [activePage, setActivePage] = useState<PageId>('ringkasan');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -69,10 +85,12 @@ export function AppShell({ staff, onSignOut, signingOut = false }: AppShellProps
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar__brand">
-          <span className="sidebar__brand-mark" aria-hidden="true">
-            POS
-          </span>
-          <span className="sidebar__brand-name">Aplikasi Cuci Sepatu</span>
+          <BrandLogo
+            logoUrl={settings.logoUrl}
+            name={settings.brandName}
+            className="brand-logo--sidebar"
+          />
+          <span className="sidebar__brand-name">{settings.brandName}</span>
         </div>
 
         <NavList items={NAV_ITEMS} activePage={activePage} onSelect={selectPage} />
@@ -121,7 +139,12 @@ export function AppShell({ staff, onSignOut, signingOut = false }: AppShellProps
             </Dialog.Portal>
           </Dialog.Root>
 
-          <span className="mobile-topbar__brand">Aplikasi Cuci Sepatu</span>
+          <BrandLogo
+            logoUrl={settings.logoUrl}
+            name={settings.brandName}
+            className="brand-logo--mobile"
+          />
+          <span className="mobile-topbar__brand">{settings.brandName}</span>
         </div>
         <div className="mobile-topbar__staff">
           <span className="mobile-topbar__staff-name">{staff.name}</span>
@@ -135,13 +158,31 @@ export function AppShell({ staff, onSignOut, signingOut = false }: AppShellProps
         </header>
 
         <main className="content-main">
-          <section className="placeholder-card">
-            <h2>{activeItem.label}</h2>
-            <p>{activeItem.description}</p>
-            <p className="placeholder-card__note">
-              Halaman ini masih placeholder dan akan tersedia pada tiket berikutnya.
-            </p>
-          </section>
+          {activePage === 'pengaturan' ? (
+            <section className="settings-card">
+              <div className="settings-card__header">
+                <h2>Pengaturan Brand</h2>
+                <p>
+                  Ubah identitas Brand, aturan Ongkir, Titik asal, dan aturan
+                  intake. Perubahan berlaku untuk seluruh aplikasi Brand ini.
+                </p>
+              </div>
+              <BrandSettingsForm
+                initial={settings}
+                submitLabel="Simpan pengaturan"
+                onSubmit={onSubmitSettings}
+                onUploadLogo={onUploadLogo}
+              />
+            </section>
+          ) : (
+            <section className="placeholder-card">
+              <h2>{activeItem.label}</h2>
+              <p>{activeItem.description}</p>
+              <p className="placeholder-card__note">
+                Halaman ini masih placeholder dan akan tersedia pada tiket berikutnya.
+              </p>
+            </section>
+          )}
         </main>
       </div>
     </div>

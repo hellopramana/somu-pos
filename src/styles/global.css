@@ -7,6 +7,8 @@
   --color-muted: #5f6b7c;
   --color-primary: #1f4fd8;
   --color-primary-hover: #193fb0;
+  --color-primary-soft: #eaf0fd;
+  --color-primary-focus: rgba(31, 79, 216, 0.28);
   --color-danger-bg: #fdf1f1;
   --color-danger-border: #f3c5c5;
   --color-danger-text: #9d2020;
@@ -114,6 +116,50 @@ button {
   width: 100%;
 }
 
+/* Logo & identitas Brand */
+.brand-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  object-fit: contain;
+  overflow: hidden;
+}
+
+.brand-logo--mark {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.brand-logo--login {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 0.84rem;
+}
+
+.brand-logo--sidebar {
+  width: 38px;
+  height: 38px;
+  font-size: 0.7rem;
+}
+
+.brand-logo--small {
+  width: 34px;
+  height: 34px;
+  font-size: 0.66rem;
+}
+
+.brand-logo--mobile {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 0.58rem;
+}
+
 /* Login */
 .login-card {
   width: 100%;
@@ -125,19 +171,17 @@ button {
   box-shadow: 0 12px 32px rgba(24, 33, 47, 0.06);
 }
 
-.login-card__brand {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: var(--color-primary);
-  color: #ffffff;
+.login-card__brand-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  gap: 12px;
   margin-bottom: 18px;
+}
+
+.login-card__brand-name {
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .login-card h1 {
@@ -180,7 +224,7 @@ button {
 }
 
 .field__input:focus {
-  outline: 2px solid rgba(31, 79, 216, 0.25);
+  outline: 2px solid var(--color-primary-focus);
   border-color: var(--color-primary);
 }
 
@@ -282,23 +326,13 @@ button {
   padding: 0 6px;
 }
 
-.sidebar__brand-mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: var(--color-primary);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.68rem;
-  font-weight: 800;
-}
-
 .sidebar__brand-name {
   font-size: 0.9rem;
   font-weight: 700;
   line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nav-list {
@@ -329,7 +363,7 @@ button {
 }
 
 .nav-item--active {
-  background: #eaf0fd;
+  background: var(--color-primary-soft);
   color: var(--color-primary);
   font-weight: 600;
 }
@@ -408,6 +442,308 @@ button {
   font-style: italic;
 }
 
+/* Pengaturan Brand */
+.settings-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 28px;
+  max-width: 920px;
+}
+
+.settings-card__header {
+  margin-bottom: 22px;
+}
+
+.settings-card__header h1,
+.settings-card__header h2 {
+  font-size: 1.2rem;
+}
+
+.settings-card__header p {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.settings-form > .form-section:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 22px;
+}
+
+.form-section h2 {
+  font-size: 1.02rem;
+}
+
+.form-section__note {
+  margin-top: -8px;
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.form-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.field__error {
+  color: var(--color-danger-text);
+  font-size: 0.78rem;
+}
+
+.form-hint {
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+.field__textarea {
+  width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  color: var(--color-text);
+  background: #ffffff;
+  resize: vertical;
+}
+
+.field__textarea:focus {
+  outline: 2px solid var(--color-primary-focus);
+  border-color: var(--color-primary);
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.checkbox-field input {
+  margin-top: 3px;
+  accent-color: var(--color-primary);
+}
+
+.checkbox-field__title {
+  display: block;
+  font-weight: 600;
+}
+
+.checkbox-field__hint {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+}
+
+.color-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.color-field__picker {
+  width: 46px;
+  height: 40px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #ffffff;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.logo-upload {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.logo-upload__preview {
+  width: 88px;
+  height: 88px;
+  border: 1px dashed var(--color-border);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.logo-upload__preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.logo-upload__placeholder {
+  padding: 8px;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.logo-upload__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.origin-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.origin-picker__search {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.origin-picker__search-field {
+  flex: 1;
+  min-width: 220px;
+}
+
+.origin-picker__search-row {
+  display: flex;
+  gap: 8px;
+}
+
+.origin-picker__search-row .field__input {
+  flex: 1;
+}
+
+.origin-picker__results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.origin-picker__results li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+.origin-picker__result {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  text-align: left;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.origin-picker__result:hover {
+  background: var(--color-primary-soft);
+}
+
+.origin-picker__map {
+  width: 100%;
+  height: 320px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  z-index: 0;
+}
+
+.origin-picker__coords {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+/* Setup Brand */
+.setup-screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.setup-screen__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.setup-screen__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.setup-screen__brand-name {
+  font-size: 0.95rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-screen__staff {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-muted);
+  font-size: 0.82rem;
+}
+
+.setup-screen__main {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+
+.waiting-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 22px;
+}
+
 /* Mobile topbar + drawer tersembunyi di desktop */
 .mobile-topbar {
   display: none;
@@ -476,6 +812,9 @@ button {
   .mobile-topbar__brand {
     font-size: 0.88rem;
     font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .mobile-topbar__staff {
@@ -510,5 +849,44 @@ button {
   .login-card,
   .error-card {
     padding: 26px 22px;
+  }
+
+  .settings-card {
+    padding: 20px;
+  }
+
+  .form-grid,
+  .form-grid--three {
+    grid-template-columns: 1fr;
+  }
+
+  .logo-upload {
+    flex-direction: column;
+  }
+
+  .origin-picker__search {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .origin-picker__search-field {
+    min-width: 0;
+  }
+
+  .origin-picker__map {
+    height: 260px;
+  }
+
+  .settings-form__actions .button {
+    width: 100%;
+  }
+
+  .setup-screen__topbar {
+    flex-wrap: wrap;
+    padding: 12px 16px;
+  }
+
+  .setup-screen__main {
+    padding: 20px 16px 36px;
   }
 }

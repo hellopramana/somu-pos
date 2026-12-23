@@ -3,6 +3,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppShell } from './AppShell';
 import { ErrorState } from './ErrorState';
 import { LoginScreen } from './LoginScreen';
+import { SetupBrandScreen, WaitingSetupScreen } from './SetupBrandScreen';
+import {
+  DEFAULT_ACCENT_COLOR,
+  evaluateBrandGate,
+  identityFromSettings,
+  type BrandIdentity,
+  type BrandSettings,
+} from '../lib/domain/brand';
 import {
   evaluateStaffAccess,
   staffAccessMessage,
@@ -15,6 +23,13 @@ import {
   isNetworkError,
   type LoadErrorState,
 } from '../lib/domain/sync';
+import {
+  fetchBrandSettings,
+  fetchPublicBrandIdentity,
+  saveBrandSettings,
+  uploadBrandLogo,
+} from '../lib/brand-data';
+import { applyBrandAccent } from '../lib/brand-theme';
 import { fetchStaffRecord } from '../lib/staff-data';
 import { getSupabaseClient } from '../lib/supabase';
 
@@ -63,6 +78,8 @@ function mapLoginError(message: string): string {
 export default function App() {
   const [status, setStatus] = useState<Status>('loading');
   const [staff, setStaff] = useState<StaffRecord | null>(null);
+  const [brandSettings, setBrandSettings] = useState<BrandSettings | null>(null);
+  const [publicIdentity, setPublicIdentity] = useState<BrandIdentity | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
   const [pendingVerification, setPendingVerification] =
@@ -70,10 +87,12 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [refreshingSettings, setRefreshingSettings] = useState(false);
   const syncedAtRef = useRef<string | null>(null);
 
   const resetToSignedOut = useCallback(() => {
     setStaff(null);
+    setBrandSettings(null);
     setPendingVerification(null);
     setStatus('signed_out');
   }, []);
@@ -97,6 +116,12 @@ export default function App() {
           return;
         }
 
+        const settings = await fetchBrandSettings(client);
+
+        setBrandSettings(settings);
+        if (settings) {
+          setPublicIdentity(identityFromSettings(settings));
+        }
         setStaff(access.staff);
         setLoginError(null);
         setLoadError(null);
@@ -158,6 +183,44 @@ export default function App() {
 
     return () => unsubscribe?.();
   }, [bootstrap, resetToSignedOut]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPublicIdentity() {
+      try {
+        const client = getSupabaseClient();
+        const identity = await fetchPublicBrandIdentity(client);
+
+        if (!cancelled && identity) {
+          setPublicIdentity(identity);
+        }
+      } catch {
+        // Identitas publik bersifat opsional untuk layar login.
+      }
+    }
+
+    void loadPublicIdentity();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const activeIdentity =
+    status === 'signed_in' && brandSettings
+      ? identityFromSettings(brandSettings)
+      : publicIdentity;
+  const activeAccent = activeIdentity?.accentColor ?? DEFAULT_ACCENT_COLOR;
+  const activeBrandName = activeIdentity?.brandName ?? 'Aplikasi Cuci Sepatu';
+
+  useEffect(() => {
+    applyBrandAccent(activeAccent);
+  }, [activeAccent]);
+
+  useEffect(() => {
+    document.title = `${activeBrandName} — POS`;
+  }, [activeBrandName]);
 
   async function handleLogin(email: string, password: string) {
     setSubmitting(true);
@@ -225,6 +288,36 @@ export default function App() {
     }
   }
 
+  async function handleSaveSettings(values: BrandSettings) {
+    const client = getSupabaseClient();
+    const saved = await saveBrandSettings(client, values);
+    setBrandSettings(saved);
+    setPublicIdentity(identityFromSettings(saved));
+  }
+
+  function handleUploadLogo(file: File) {
+    return uploadBrandLogo(getSupabaseClient(), file);
+  }
+
+  async function handleRefreshSettings() {
+    setRefreshingSettings(true);
+
+    try {
+      const client = getSupabaseClient();
+      const settings = await fetchBrandSettings(client);
+      setBrandSettings(settings);
+
+      if (settings) {
+        setPublicIdentity(identityFromSettings(settings));
+      }
+    } catch (error) {
+      setLoadError(createLoadErrorState(error, syncedAtRef.current));
+      setStatus('error');
+    } finally {
+      setRefreshingSettings(false);
+    }
+  }
+
   if (status === 'loading') {
     return (
       <main className="centered-screen">
@@ -247,9 +340,40 @@ export default function App() {
   }
 
   if (status === 'signed_in' && staff) {
+    const gate = evaluateBrandGate(brandSettings, staff);
+
+    if (gate.state === 'setup') {
+      return (
+        <SetupBrandScreen
+          staff={staff}
+          identity={publicIdentity}
+          onSubmit={handleSaveSettings}
+          onUploadLogo={handleUploadLogo}
+          onSignOut={handleSignOut}
+          signingOut={signingOut}
+        />
+      );
+    }
+
+    if (gate.state === 'waiting_owner') {
+      return (
+        <WaitingSetupScreen
+          staff={staff}
+          identity={publicIdentity}
+          onSignOut={handleSignOut}
+          onRefresh={() => void handleRefreshSettings()}
+          refreshing={refreshingSettings}
+          signingOut={signingOut}
+        />
+      );
+    }
+
     return (
       <AppShell
         staff={staff}
+        settings={gate.settings}
+        onSubmitSettings={handleSaveSettings}
+        onUploadLogo={handleUploadLogo}
         onSignOut={handleSignOut}
         signingOut={signingOut}
       />
@@ -258,6 +382,7 @@ export default function App() {
 
   return (
     <LoginScreen
+      identity={publicIdentity}
       onSubmit={handleLogin}
       error={loginError}
       submitting={submitting}

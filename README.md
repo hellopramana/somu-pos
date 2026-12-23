@@ -27,13 +27,14 @@ npm run dev     # development lokal
 
 ## Setup Supabase untuk Brand baru
 
-### 1. Migration tabel `staff` + RLS
+### 1. Migration tabel `staff` + pengaturan Brand
 
-Jalankan migration asli [`supabase/migrations/0001_staff.sql`](supabase/migrations/0001_staff.sql) di SQL Editor Supabase (atau lewat Supabase CLI `supabase db push`). Migration ini:
+Jalankan semua migration asli di [`supabase/migrations/`](supabase/migrations) berurutan di SQL Editor Supabase (atau lewat Supabase CLI `supabase db push`):
 
-- Membuat tabel `public.staff` (`user_id` unik merujuk `auth.users`, `name`, `role` `owner`/`operator`, `active`).
-- Mengaktifkan Row Level Security dengan helper `public.is_active_staff()`.
-- Menolak akses anon baca/tulis; staf aktif boleh membaca/menulis data staf; staf non-aktif hanya bisa membaca barisnya sendiri (untuk pesan penolakan) dan tidak bisa menulis.
+- `0001_staff.sql` membuat tabel `public.staff` (`user_id` unik merujuk `auth.users`, `name`, `role` `owner`/`operator`, `active`), mengaktifkan Row Level Security dengan helper `public.is_active_staff()`, dan menolak akses anon baca/tulis; staf aktif boleh membaca/menulis data staf; staf non-aktif hanya bisa membaca barisnya sendiri (untuk pesan penolakan) dan tidak bisa menulis.
+- `0002_brand_settings.sql` membuat tabel `public.brand_settings` (satu baris per deployment, `id = 1`) untuk identitas Brand, aturan Ongkir, Titik asal, dan aturan intake. RLS: hanya staf aktif yang boleh baca/tulis; anon ditolak. Migration ini juga:
+  - Membuat RPC `public.get_public_brand_identity()` (`security definer`) yang hanya mengembalikan `brand_name`, `logo_url`, dan `accent_color` agar layar login bisa menampilkan identitas Brand sebelum auth.
+  - Menyiapkan bucket Storage `brand-assets` (publik untuk dibaca, tulis/ubah/hapus hanya staf aktif) untuk logo Brand, terpisah dari bucket foto pelanggan.
 
 ### 2. Matikan signup publik
 
@@ -58,17 +59,18 @@ from auth.users
 where email = 'pemilik@example.com';
 ```
 
-Pengguna dengan baris staf aktif bisa login dan melihat shell aplikasi. Akun tanpa baris staf aktif akan ditolak dan sesinya dihapus.
+Pengguna dengan baris staf aktif bisa login. Bila pengaturan Brand belum ada, pemilik wajib mengisi Setup Brand terlebih dahulu sebelum navigasi dan fitur lain bisa dipakai. Setelah tersimpan, pengaturan bisa diubah di halaman Pengaturan (nav ke-6). Akun tanpa baris staf aktif akan ditolak dan sesinya dihapus.
 
 ## Struktur singkat
 
 - `src/pages/index.astro` — halaman static yang memasang island React `App`.
-- `src/components/` — layar login, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan).
-- `src/lib/domain/` — logika murni: guard staf/peran dan helper error + waktu sinkron terakhir.
-- `src/lib/supabase.ts`, `src/lib/staff-data.ts` — Supabase client via environment dan pengambilan baris staf.
-- `supabase/migrations/0001_staff.sql` — schema staf + RLS.
+- `src/components/` — layar login, Setup Brand/gate, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan), form pengaturan Brand + pemilih Titik asal (Leaflet + Photon).
+- `src/lib/domain/` — logika murni: guard staf/peran, validasi pengaturan Brand, gate Setup Brand, palet warna aksen, helper error + waktu sinkron terakhir.
+- `src/lib/supabase.ts`, `src/lib/staff-data.ts`, `src/lib/brand-data.ts` — Supabase client via environment, pengambilan staf, pengaturan Brand + RPC identitas publik, upload logo ke Storage.
+- `src/lib/brand-theme.ts`, `src/lib/geo/photon.ts` — penerapan CSS variable warna aksen dan pencarian alamat Photon.
+- `supabase/migrations/0001_staff.sql`, `0002_brand_settings.sql` — schema staf + pengaturan Brand, RLS, RPC identitas publik, bucket aset Brand.
 - `tests/domain/` — test Vitest untuk logika murni.
-- `tests/database/` — test PGlite yang menjalankan migration SQL asli (anon ditolak, staf aktif boleh, staf non-aktif ditolak).
+- `tests/database/` — test PGlite yang menjalankan semua migration SQL asli (RLS staf + pengaturan Brand, RPC identitas publik).
 
 ## Deploy Netlify
 
