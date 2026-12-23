@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as Label from '@radix-ui/react-label';
 import {
   EMPTY_WA_TEMPLATE,
@@ -38,37 +38,25 @@ export function WaTemplateManager() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadTemplates = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
 
-    async function load() {
-      setLoading(true);
-      setLoadError(null);
-
-      try {
-        const data = await fetchWaTemplates(getSupabaseClient());
-        if (!cancelled) {
-          setTemplates(data);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setLoadError(
-            errorMessage(error, 'Template pesan WA gagal dimuat. Coba lagi.'),
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    try {
+      const data = await fetchWaTemplates(getSupabaseClient());
+      setTemplates(data);
+    } catch (error) {
+      setLoadError(
+        errorMessage(error, 'Template pesan WA gagal dimuat. Coba lagi.'),
+      );
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadTemplates();
+  }, [loadTemplates]);
 
   function updateField<K extends WaTemplateField>(field: K, value: WaTemplate[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -204,9 +192,17 @@ export function WaTemplateManager() {
       </p>
 
       {loadError ? (
-        <p className="form-error" role="alert">
-          {loadError}
-        </p>
+        <div className="form-error manager-error" role="alert">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => void loadTemplates()}
+            disabled={loading}
+          >
+            Coba lagi
+          </button>
+        </div>
       ) : null}
 
       {submitError ? (

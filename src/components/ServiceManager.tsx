@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as Label from '@radix-ui/react-label';
 import {
   EMPTY_SERVICE,
@@ -46,37 +46,25 @@ export function ServiceManager() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadServices = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
 
-    async function load() {
-      setLoading(true);
-      setLoadError(null);
-
-      try {
-        const data = await fetchServices(getSupabaseClient());
-        if (!cancelled) {
-          setServices(data);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setLoadError(
-            errorMessage(error, 'Daftar Layanan gagal dimuat. Coba lagi.'),
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    try {
+      const data = await fetchServices(getSupabaseClient());
+      setServices(data);
+    } catch (error) {
+      setLoadError(
+        errorMessage(error, 'Daftar Layanan gagal dimuat. Coba lagi.'),
+      );
+    } finally {
+      setLoading(false);
     }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadServices();
+  }, [loadServices]);
 
   function updateField<K extends ServiceField>(field: K, value: Service[K]) {
     setValues((current) => ({ ...current, [field]: value }));
@@ -204,9 +192,17 @@ export function ServiceManager() {
       </div>
 
       {loadError ? (
-        <p className="form-error" role="alert">
-          {loadError}
-        </p>
+        <div className="form-error manager-error" role="alert">
+          <p>{loadError}</p>
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => void loadServices()}
+            disabled={loading}
+          >
+            Coba lagi
+          </button>
+        </div>
       ) : null}
 
       {submitError ? (

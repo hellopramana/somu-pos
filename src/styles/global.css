@@ -1052,3 +1052,15 @@ button {
     padding: 20px 16px 36px;
   }
 }
+
+.manager-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.manager-error p {
+  margin: 0;
+}
