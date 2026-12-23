@@ -1,0 +1,12 @@
+{
+  "name": "somu-pos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sandcastle": "tsx .sandcastle/main.ts"
+  },
+  "devDependencies": {
+    "@ai-hero/sandcastle": "^0.20.0",
+    "tsx": "^4.21.0"
+  }
+}

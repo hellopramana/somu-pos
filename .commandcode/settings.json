@@ -4,7 +4,15 @@
       "Shell(node -e  const fs=require(\"fs\"); const s=fs.readFileSync(\"/opt/homebrew/lib/node_modules/command-code/dist/cli.mjs\",\"utf8\"); const pats=[\">1u\",\">0u\",\">?u\",\"?u\",\"disambiguate\",\"kitty\",\"CSI u\",\"u;2\",\"codepoint\",\"\\\\\\\\x1b\\\\\\\\[>\",\"parseKey\",\"keypress\"]; for(const p of pats){ let i=0,c=0; console.log(\"=== PATTERN:\",JSON.stringify(p)); while((i=s.indexOf(p,i))!==-1 && c<4){ console.log(\"--- at\",i); console.log(s.slice(Math.max(0,i-250), i+250).replace(/\\n/g,\" \")); i+=p.length;c++; } }  2 >& 1)",
       "Shell(node -e  const fs=require(\"fs\"); const s=fs.readFileSync(\"/opt/homebrew/lib/node_modules/command-code/dist/cli.mjs\",\"utf8\"); for(const p of [\"disambiguateEscapeCodes\",\"setKittyKeyboardActive\",\"pushKittyKeyboardProtocol\",\"resolveKittyKeyboard\",\"queryKittyKeyboardSupport\",\"key.sequence\",\"kittyKeyboard\"]){ let i=0,c=0; console.log(\"=== PATTERN:\",p); while((i=s.indexOf(p,i))!==-1 && c<3){ console.log(\"--- at\",i); console.log(s.slice(Math.max(0,i-400), i+400)); i+=p.length;c++; } }  2 >& 1)",
       "Shell(node -e ' const fs=require(\"fs\"); const s=fs.readFileSync(\"/opt/homebrew/lib/node_modules/command-code/dist/cli.mjs\",\"utf8\"); for(const p of [\"disambiguate\",\"shiftKey\",\"shift\\\"\",\"ctrlKey\",\"metaKey\",\"superKey\",\"keyToText\",\"CSI-u\",\"\\\\x1b[\",\"u;2u\",\";2u\",\"codeToString\",\"parseSequence\"]){ let i=0,c=0,f=0; while((i=s.indexOf(p,i))!==-1){f++;i+=p.length} console.log(\"PATTERN\",JSON.stringify(p),\"total\",f); } ')",
-      "Shell(cd /Users/adityapramana/Documents/Github/somu-pos && git status 2>&1 | head -5; echo '---'; git remote -v 2>&1; echo '---'; find . -maxdepth 4 -not -path './.git/*' | sort)"
+      "Shell(cd /Users/adityapramana/Documents/Github/somu-pos && git status 2>&1 | head -5; echo '---'; git remote -v 2>&1; echo '---'; find . -maxdepth 4 -not -path './.git/*' | sort)",
+      "Shell(ls -la ~/.commandcode/ 2>/dev/null; echo \"---\"; ls -la ~/.claude/ 2>/dev/null | head -20; echo \"--- node/npm ---\"; node -v; npm -v; echo \"--- git remote ---\"; git -C /Users/adityapramana/Documents/Github/somu-pos remote -v)",
+      "Shell(which cmd command-code commandcode sandcastle 2>&1; echo \"---\"; cmd --version 2>&1 | head -5; echo \"--- npm registry ---\"; npm view sandcastle version 2>&1 | head -5)",
+      "Shell(gh:*)",
+      "Shell(cat:*)",
+      "Shell(sed:*)",
+      "Shell(ls:*)",
+      "Shell(npx --no-install sandcastle --help 2 >& 1)",
+      "Shell(cd:*)"
     ],
     "deny": [],
     "defaultMode": "default"
