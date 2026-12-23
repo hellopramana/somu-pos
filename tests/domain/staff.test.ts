@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluateStaffAccess,
-  hasRole,
   roleLabel,
   staffAccessMessage,
   type StaffRecord,
@@ -47,14 +46,6 @@ describe('evaluateStaffAccess', () => {
 
   it('mengizinkan semua peran selama staf aktif', () => {
     expect(evaluateStaffAccess(activeOperator).allowed).toBe(true);
-  });
-});
-
-describe('hasRole', () => {
-  it('memeriksa peran staf', () => {
-    expect(hasRole(activeOwner, 'owner')).toBe(true);
-    expect(hasRole(activeOwner, 'operator')).toBe(false);
-    expect(hasRole(activeOperator, 'operator')).toBe(true);
   });
 });
 

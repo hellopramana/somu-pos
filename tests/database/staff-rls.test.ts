@@ -211,13 +211,15 @@ describe('migration staff + RLS', () => {
     expect(deleted).toHaveLength(1);
   });
 
-  it('staf non-aktif ditolak membaca dan menulis data staf', async () => {
-    const rows = await asRole(
+  it('staf non-aktif hanya bisa membaca barisnya sendiri dan ditolak menulis', async () => {
+    const rows = await asRole<{ user_id: string; active: boolean }>(
       'authenticated',
       INACTIVE_USER_ID,
-      `select * from public.staff`,
+      `select user_id, active from public.staff`,
     );
-    expect(rows).toHaveLength(0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.user_id).toBe(INACTIVE_USER_ID);
+    expect(rows[0]?.active).toBe(false);
 
     await expectRlsRejection(
       'authenticated',

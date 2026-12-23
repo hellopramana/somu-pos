@@ -33,7 +33,7 @@ Jalankan migration asli [`supabase/migrations/0001_staff.sql`](supabase/migratio
 
 - Membuat tabel `public.staff` (`user_id` unik merujuk `auth.users`, `name`, `role` `owner`/`operator`, `active`).
 - Mengaktifkan Row Level Security dengan helper `public.is_active_staff()`.
-- Menolak akses anon baca/tulis; hanya akun dengan baris `staff` yang `active = true` yang boleh membaca/menulis.
+- Menolak akses anon baca/tulis; staf aktif boleh membaca/menulis data staf; staf non-aktif hanya bisa membaca barisnya sendiri (untuk pesan penolakan) dan tidak bisa menulis.
 
 ### 2. Matikan signup publik
 

@@ -28,10 +28,6 @@ export function evaluateStaffAccess(
   return { allowed: true, staff: record };
 }
 
-export function hasRole(staff: StaffRecord, role: StaffRole): boolean {
-  return staff.role === role;
-}
-
 export function roleLabel(role: StaffRole): string {
   return role === 'owner' ? 'Pemilik' : 'Operator';
 }

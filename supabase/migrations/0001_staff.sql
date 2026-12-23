@@ -24,11 +24,11 @@ as $$
   );
 $$;
 
-create policy "Staf aktif boleh membaca data staf"
+create policy "Staf boleh membaca data staf"
   on public.staff
   for select
   to authenticated
-  using (public.is_active_staff());
+  using (public.is_active_staff() or user_id = auth.uid());
 
 create policy "Staf aktif boleh menambah data staf"
   on public.staff

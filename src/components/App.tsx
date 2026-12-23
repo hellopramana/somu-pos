@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { AppShell } from './AppShell';
 import { ErrorState } from './ErrorState';
 import { LoginScreen } from './LoginScreen';
@@ -10,6 +11,8 @@ import {
 import {
   createLoadErrorState,
   describeLoadError,
+  isConfigError,
+  isNetworkError,
   type LoadErrorState,
 } from '../lib/domain/sync';
 import { fetchStaffRecord } from '../lib/staff-data';
@@ -20,6 +23,19 @@ type Status = 'loading' | 'signed_out' | 'signed_in' | 'error';
 interface PendingVerification {
   userId: string;
   email: string;
+}
+
+async function signOutClient(client: SupabaseClient): Promise<void> {
+  try {
+    const { error } = await client.auth.signOut();
+    if (!error) {
+      return;
+    }
+  } catch {
+    // Jatuh ke pembersihan sesi lokal di bawah.
+  }
+
+  await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
 }
 
 function mapLoginError(message: string): string {
@@ -37,9 +53,8 @@ function mapLoginError(message: string): string {
     return 'Terlalu banyak percobaan masuk. Coba lagi nanti.';
   }
 
-  const loadMessage = describeLoadError(new Error(message));
-  if (loadMessage.includes('koneksi internet')) {
-    return loadMessage;
+  if (isNetworkError(message)) {
+    return describeLoadError(message);
   }
 
   return 'Gagal masuk. Silakan coba lagi.';
@@ -57,36 +72,43 @@ export default function App() {
   const [retrying, setRetrying] = useState(false);
   const syncedAtRef = useRef<string | null>(null);
 
-  const verifyStaff = useCallback(async (userId: string, email: string) => {
-    setPendingVerification({ userId, email });
-
-    try {
-      const client = getSupabaseClient();
-      const record = await fetchStaffRecord(client, userId);
-      const syncedAt = new Date().toISOString();
-      syncedAtRef.current = syncedAt;
-
-      const access = evaluateStaffAccess(record);
-
-      if (!access.allowed) {
-        await client.auth.signOut();
-        setStaff(null);
-        setPendingVerification(null);
-        setStatus('signed_out');
-        setLoginError(staffAccessMessage(access.reason));
-        return;
-      }
-
-      setStaff(access.staff);
-      setLoginError(null);
-      setLoadError(null);
-      setPendingVerification(null);
-      setStatus('signed_in');
-    } catch (error) {
-      setLoadError(createLoadErrorState(error, syncedAtRef.current));
-      setStatus('error');
-    }
+  const resetToSignedOut = useCallback(() => {
+    setStaff(null);
+    setPendingVerification(null);
+    setStatus('signed_out');
   }, []);
+
+  const verifyStaff = useCallback(
+    async (userId: string, email: string) => {
+      setPendingVerification({ userId, email });
+
+      try {
+        const client = getSupabaseClient();
+        const record = await fetchStaffRecord(client, userId);
+        const syncedAt = new Date().toISOString();
+        syncedAtRef.current = syncedAt;
+
+        const access = evaluateStaffAccess(record);
+
+        if (!access.allowed) {
+          await signOutClient(client);
+          resetToSignedOut();
+          setLoginError(staffAccessMessage(access.reason));
+          return;
+        }
+
+        setStaff(access.staff);
+        setLoginError(null);
+        setLoadError(null);
+        setPendingVerification(null);
+        setStatus('signed_in');
+      } catch (error) {
+        setLoadError(createLoadErrorState(error, syncedAtRef.current));
+        setStatus('error');
+      }
+    },
+    [resetToSignedOut],
+  );
 
   const bootstrap = useCallback(async () => {
     setStatus('loading');
@@ -101,9 +123,7 @@ export default function App() {
       }
 
       if (!data.session) {
-        setStaff(null);
-        setPendingVerification(null);
-        setStatus('signed_out');
+        resetToSignedOut();
         return;
       }
 
@@ -116,7 +136,7 @@ export default function App() {
       setPendingVerification(null);
       setStatus('error');
     }
-  }, [verifyStaff]);
+  }, [resetToSignedOut, verifyStaff]);
 
   useEffect(() => {
     void bootstrap();
@@ -127,10 +147,8 @@ export default function App() {
       const client = getSupabaseClient();
       const { data } = client.auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_OUT') {
-          setStaff(null);
-          setPendingVerification(null);
           setLoadError(null);
-          setStatus('signed_out');
+          resetToSignedOut();
         }
       });
       unsubscribe = () => data.subscription.unsubscribe();
@@ -139,7 +157,7 @@ export default function App() {
     }
 
     return () => unsubscribe?.();
-  }, [bootstrap]);
+  }, [bootstrap, resetToSignedOut]);
 
   async function handleLogin(email: string, password: string) {
     setSubmitting(true);
@@ -164,10 +182,9 @@ export default function App() {
 
       await verifyStaff(data.user.id, data.user.email ?? email);
     } catch (error) {
-      const message = describeLoadError(error);
       setLoginError(
-        message.includes('koneksi internet') || message.includes('Konfigurasi')
-          ? message
+        isNetworkError(error) || isConfigError(error)
+          ? describeLoadError(error)
           : 'Gagal masuk. Silakan coba lagi.',
       );
     } finally {
@@ -179,17 +196,14 @@ export default function App() {
     setSigningOut(true);
 
     try {
-      const client = getSupabaseClient();
-      await client.auth.signOut();
+      await signOutClient(getSupabaseClient());
     } catch {
-      // Tetap bersihkan state lokal meski panggilan jaringan gagal.
+      // Konfigurasi Supabase gagal: state lokal tetap dibersihkan.
     } finally {
       syncedAtRef.current = null;
-      setStaff(null);
-      setPendingVerification(null);
       setLoadError(null);
       setLoginError(null);
-      setStatus('signed_out');
+      resetToSignedOut();
       setSigningOut(false);
     }
   }

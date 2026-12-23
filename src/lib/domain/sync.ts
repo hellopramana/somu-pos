@@ -5,20 +5,30 @@ export interface LoadErrorState {
 
 const NETWORK_ERROR_PATTERN =
   /failed to fetch|networkerror|network error|fetch failed|timeout|econnrefused|offline|load failed/i;
+const CONFIG_ERROR_PATTERN = /konfigurasi supabase/i;
 
-export function describeLoadError(cause: unknown): string {
-  const raw =
-    cause instanceof Error
-      ? cause.message
-      : typeof cause === 'string'
-        ? cause
-        : '';
-
-  if (/konfigurasi supabase/i.test(raw)) {
-    return raw;
+function rawMessage(cause: unknown): string {
+  if (cause instanceof Error) {
+    return cause.message;
   }
 
-  if (NETWORK_ERROR_PATTERN.test(raw)) {
+  return typeof cause === 'string' ? cause : '';
+}
+
+export function isConfigError(cause: unknown): boolean {
+  return CONFIG_ERROR_PATTERN.test(rawMessage(cause));
+}
+
+export function isNetworkError(cause: unknown): boolean {
+  return NETWORK_ERROR_PATTERN.test(rawMessage(cause));
+}
+
+export function describeLoadError(cause: unknown): string {
+  if (isConfigError(cause)) {
+    return rawMessage(cause);
+  }
+
+  if (isNetworkError(cause)) {
     return 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
   }
 

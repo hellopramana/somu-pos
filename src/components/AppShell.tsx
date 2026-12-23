@@ -9,11 +9,7 @@ interface AppShellProps {
   signingOut?: boolean;
 }
 
-interface StaffSummaryProps {
-  staff: StaffRecord;
-  onSignOut: () => Promise<void> | void;
-  signingOut?: boolean;
-}
+type StaffSummaryProps = AppShellProps;
 
 function StaffSummary({ staff, onSignOut, signingOut }: StaffSummaryProps) {
   return (
