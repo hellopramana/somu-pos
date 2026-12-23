@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { roleLabel, type StaffRecord } from '../lib/domain/staff';
+import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
+
+interface AppShellProps {
+  staff: StaffRecord;
+  onSignOut: () => Promise<void> | void;
+  signingOut?: boolean;
+}
+
+interface StaffSummaryProps {
+  staff: StaffRecord;
+  onSignOut: () => Promise<void> | void;
+  signingOut?: boolean;
+}
+
+function StaffSummary({ staff, onSignOut, signingOut }: StaffSummaryProps) {
+  return (
+    <div className="staff-summary">
+      <div className="staff-summary__info">
+        <span className="staff-summary__name">{staff.name}</span>
+        <span className="staff-summary__role">{roleLabel(staff.role)}</span>
+      </div>
+      <button
+        type="button"
+        className="button button--ghost button--small"
+        onClick={() => void onSignOut()}
+        disabled={signingOut}
+      >
+        {signingOut ? 'Keluar...' : 'Keluar'}
+      </button>
+    </div>
+  );
+}
+
+interface NavListProps {
+  items: NavItem[];
+  activePage: PageId;
+  onSelect: (page: PageId) => void;
+}
+
+function NavList({ items, activePage, onSelect }: NavListProps) {
+  return (
+    <nav className="nav-list" aria-label="Navigasi utama">
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          className={`nav-item${activePage === item.id ? ' nav-item--active' : ''}`}
+          aria-current={activePage === item.id ? 'page' : undefined}
+          onClick={() => onSelect(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function AppShell({ staff, onSignOut, signingOut = false }: AppShellProps) {
+  const [activePage, setActivePage] = useState<PageId>('ringkasan');
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeItem = NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[0];
+
+  function selectPage(page: PageId) {
+    setActivePage(page);
+    setMobileOpen(false);
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="sidebar__brand">
+          <span className="sidebar__brand-mark" aria-hidden="true">
+            POS
+          </span>
+          <span className="sidebar__brand-name">Aplikasi Cuci Sepatu</span>
+        </div>
+
+        <NavList items={NAV_ITEMS} activePage={activePage} onSelect={selectPage} />
+
+        <div className="sidebar__footer">
+          <StaffSummary staff={staff} onSignOut={onSignOut} signingOut={signingOut} />
+        </div>
+      </aside>
+
+      <header className="mobile-topbar">
+        <div className="mobile-topbar__row">
+          <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+            <Dialog.Trigger asChild>
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                aria-label="Buka navigasi"
+              >
+                Menu
+              </button>
+            </Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="dialog-overlay" />
+              <Dialog.Content className="dialog-content" aria-describedby={undefined}>
+                <div className="dialog-content__header">
+                  <Dialog.Title className="dialog-content__title">Navigasi</Dialog.Title>
+                  <Dialog.Close asChild>
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      aria-label="Tutup navigasi"
+                    >
+                      Tutup
+                    </button>
+                  </Dialog.Close>
+                </div>
+                <NavList items={NAV_ITEMS} activePage={activePage} onSelect={selectPage} />
+                <div className="dialog-content__footer">
+                  <StaffSummary
+                    staff={staff}
+                    onSignOut={onSignOut}
+                    signingOut={signingOut}
+                  />
+                </div>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+
+          <span className="mobile-topbar__brand">Aplikasi Cuci Sepatu</span>
+        </div>
+        <div className="mobile-topbar__staff">
+          <span className="mobile-topbar__staff-name">{staff.name}</span>
+          <span className="mobile-topbar__staff-role">{roleLabel(staff.role)}</span>
+        </div>
+      </header>
+
+      <div className="app-shell__content">
+        <header className="content-header">
+          <h1>{activeItem.label}</h1>
+        </header>
+
+        <main className="content-main">
+          <section className="placeholder-card">
+            <h2>{activeItem.label}</h2>
+            <p>{activeItem.description}</p>
+            <p className="placeholder-card__note">
+              Halaman ini masih placeholder dan akan tersedia pada tiket berikutnya.
+            </p>
+          </section>
+        </main>
+      </div>
+    </div>
+  );
+}
