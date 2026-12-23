@@ -36,6 +36,7 @@ Jalankan semua migration asli di [`supabase/migrations/`](supabase/migrations) b
   - Membuat RPC `public.get_public_brand_identity()` (`security definer`) yang hanya mengembalikan `brand_name`, `logo_url`, dan `accent_color` agar layar login bisa menampilkan identitas Brand sebelum auth.
   - Menyiapkan bucket Storage `brand-assets` (publik untuk dibaca, tulis/ubah/hapus hanya staf aktif) untuk logo Brand, terpisah dari bucket foto pelanggan.
 - `0003_services_wa_templates.sql` membuat tabel `public.services` (nama, harga integer rupiah, estimasi hari minimum/maksimum, deskripsi) dan `public.wa_templates` (nama, isi pesan). Constraint SQL menolak harga negatif, estimasi hari di luar `max ≥ min ≥ 1`, nama kosong, dan deskripsi lebih dari 500 karakter. RLS: hanya staf aktif yang boleh baca/tambah/ubah/hapus; anon ditolak.
+- `0004_customers.sql` membuat tabel `public.customers` untuk Pelanggan Brand (nama, nomor WA, alamat default opsional, id uuid, timestamp). Pelanggan disimpan terpisah dari Order dan Grup pickup, dan daftar Pelanggan bisa dipakai saat membuat Grup pickup. Constraint SQL menolak nama kosong, nomor WA kosong atau di luar format `08xxxxxxxxxx`, dan alamat default lebih dari 500 karakter. RLS: hanya staf aktif yang boleh baca/tambah/ubah/hapus Pelanggan; anon ditolak.
 
 ### 2. Matikan signup publik
 
@@ -65,13 +66,13 @@ Pengguna dengan baris staf aktif bisa login. Bila pengaturan Brand belum ada, pe
 ## Struktur singkat
 
 - `src/pages/index.astro` — halaman static yang memasang island React `App`.
-- `src/components/` — layar login, Setup Brand/gate, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan), form pengaturan Brand + pemilih Titik asal (Leaflet + Photon), pengelola Layanan dan template pesan WA.
-- `src/lib/domain/` — logika murni: guard staf/peran, validasi pengaturan Brand, validasi Layanan, validasi dan render placeholder template pesan WA, gate Setup Brand, palet warna aksen, helper error + waktu sinkron terakhir.
-- `src/lib/supabase.ts`, `src/lib/staff-data.ts`, `src/lib/brand-data.ts`, `src/lib/service-data.ts`, `src/lib/wa-template-data.ts` — Supabase client via environment, pengambilan staf, pengaturan Brand + RPC identitas publik, upload logo ke Storage, CRUD Layanan dan template pesan WA.
+- `src/components/` — layar login, Setup Brand/gate, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan), form pengaturan Brand + pemilih Titik asal (Leaflet + Photon), pengelola Layanan dan template pesan WA, halaman Pelanggan (daftar, pencarian nama/nomor WA, tambah/ubah, detail dengan area riwayat Order).
+- `src/lib/domain/` — logika murni: guard staf/peran, validasi pengaturan Brand, validasi Layanan, validasi Pelanggan + normalisasi/pencarian nama atau nomor WA, validasi dan render placeholder template pesan WA, gate Setup Brand, palet warna aksen, helper error + waktu sinkron terakhir.
+- `src/lib/supabase.ts`, `src/lib/staff-data.ts`, `src/lib/brand-data.ts`, `src/lib/service-data.ts`, `src/lib/wa-template-data.ts`, `src/lib/customer-data.ts` — Supabase client via environment, pengambilan staf, pengaturan Brand + RPC identitas publik, upload logo ke Storage, CRUD Layanan, template pesan WA, dan Pelanggan.
 - `src/lib/brand-theme.ts`, `src/lib/geo/photon.ts` — penerapan CSS variable warna aksen dan pencarian alamat Photon.
-- `supabase/migrations/0001_staff.sql`, `0002_brand_settings.sql`, `0003_services_wa_templates.sql` — schema staf + pengaturan Brand + Layanan + template pesan WA, RLS, RPC identitas publik, bucket aset Brand.
+- `supabase/migrations/0001_staff.sql`, `0002_brand_settings.sql`, `0003_services_wa_templates.sql`, `0004_customers.sql` — schema staf + pengaturan Brand + Layanan + template pesan WA + Pelanggan, RLS, RPC identitas publik, bucket aset Brand.
 - `tests/domain/` — test Vitest untuk logika murni.
-- `tests/database/` — test PGlite yang menjalankan semua migration SQL asli (RLS staf, pengaturan Brand, Layanan, template pesan WA, RPC identitas publik).
+- `tests/database/` — test PGlite yang menjalankan semua migration SQL asli (RLS staf, pengaturan Brand, Layanan, template pesan WA, Pelanggan, RPC identitas publik).
 
 ## Deploy Netlify
 

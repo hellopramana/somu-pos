@@ -5,6 +5,7 @@ import { roleLabel, type StaffRecord } from '../lib/domain/staff';
 import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
 import { BrandLogo } from './BrandLogo';
 import { BrandSettingsForm } from './BrandSettingsForm';
+import { CustomerManager } from './CustomerManager';
 import { ServiceManager } from './ServiceManager';
 import { WaTemplateManager } from './WaTemplateManager';
 
@@ -180,6 +181,8 @@ export function AppShell({
               <ServiceManager />
               <WaTemplateManager />
             </div>
+          ) : activePage === 'pelanggan' ? (
+            <CustomerManager />
           ) : (
             <section className="placeholder-card">
               <h2>{activeItem.label}</h2>
