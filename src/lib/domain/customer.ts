@@ -81,7 +81,15 @@ function searchDigits(query: string): string {
     return '';
   }
 
-  return normalizeWaNumber(digits);
+  if (digits.startsWith('62') && digits.length > 2) {
+    return `0${digits.slice(2)}`;
+  }
+
+  if (digits.startsWith('8')) {
+    return `0${digits}`;
+  }
+
+  return digits;
 }
 
 export function searchCustomers(

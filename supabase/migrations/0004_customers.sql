@@ -28,11 +28,5 @@ create policy "Staf aktif boleh mengubah Pelanggan"
   using (public.is_active_staff())
   with check (public.is_active_staff());
 
-create policy "Staf aktif boleh menghapus Pelanggan"
-  on public.customers
-  for delete
-  to authenticated
-  using (public.is_active_staff());
-
 revoke all on public.customers from anon;
-grant select, insert, update, delete on public.customers to authenticated;
+grant select, insert, update on public.customers to authenticated;

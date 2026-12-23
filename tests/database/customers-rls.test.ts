@@ -228,7 +228,7 @@ describe('migration Pelanggan + RLS', () => {
     ]);
   });
 
-  it('staf aktif boleh CRUD Pelanggan', async () => {
+  it('staf aktif boleh membaca, menambah, dan mengubah Pelanggan', async () => {
     const rows = await asRole<{ name: string }>(
       'authenticated',
       ACTIVE_USER_ID,
@@ -271,7 +271,9 @@ describe('migration Pelanggan + RLS', () => {
       `delete from public.customers where id = $1 returning id`,
       [customerId],
     );
-    expect(deleted).toHaveLength(1);
+    expect(deleted).toHaveLength(0);
+
+    await db.query(`delete from public.customers where id = $1`, [customerId]);
   });
 
   it('staf non-aktif ditolak membaca dan menulis Pelanggan', async () => {

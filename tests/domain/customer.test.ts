@@ -169,6 +169,7 @@ describe('searchCustomers', () => {
     expect(searchCustomers(customers, '62812').map((c) => c.name)).toEqual([
       'Budi Santoso',
     ]);
+    expect(searchCustomers(customers, '62')).toEqual([]);
   });
 
   it('mengembalikan daftar kosong bila tidak ada yang cocok', () => {

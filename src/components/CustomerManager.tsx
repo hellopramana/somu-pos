@@ -131,7 +131,9 @@ export function CustomerManager() {
       if (editingId) {
         const saved = await updateCustomer(client, editingId, normalized);
         setCustomers((current) =>
-          current.map((item) => (item.id === saved.id ? saved : item)),
+          current
+            .map((item) => (item.id === saved.id ? saved : item))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         );
         setNotice('Data Pelanggan tersimpan.');
       } else {
