@@ -107,6 +107,15 @@ button {
   background: #f1f4f9;
 }
 
+.button--danger {
+  color: var(--color-danger-text);
+  border-color: var(--color-danger-border);
+}
+
+.button--danger:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+}
+
 .button--small {
   padding: 7px 12px;
   font-size: 0.82rem;
@@ -443,12 +452,23 @@ button {
 }
 
 /* Pengaturan Brand */
+.settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 920px;
+}
+
 .settings-card {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 28px;
   max-width: 920px;
+}
+
+.settings-stack .settings-card {
+  max-width: none;
 }
 
 .settings-card__header {
@@ -690,6 +710,128 @@ button {
   font-size: 0.8rem;
 }
 
+/* Kelola Layanan & template pesan WA */
+.manager-empty {
+  padding: 16px;
+  border: 1px dashed var(--color-border);
+  border-radius: 10px;
+  color: var(--color-muted);
+  font-size: 0.86rem;
+}
+
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.item-row__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.item-row__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.item-row__badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.item-row__meta {
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.item-row__description {
+  margin-top: 6px;
+  color: var(--color-muted);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.item-row__description--pre {
+  white-space: pre-wrap;
+}
+
+.item-row__actions {
+  display: flex;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.manager-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--color-border);
+}
+
+.manager-form__title {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.manager-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.placeholder-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 18px;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.placeholder-hint__item code {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: 0.78rem;
+}
+
+.item-list + .form-error,
+.item-list + .form-notice {
+  margin-top: 14px;
+}
+
+.manager-form + .form-error,
+.manager-form + .form-notice {
+  margin-top: 14px;
+}
+
 /* Setup Brand */
 .setup-screen {
   min-height: 100dvh;
@@ -878,6 +1020,26 @@ button {
   }
 
   .settings-form__actions .button {
+    width: 100%;
+  }
+
+  .item-row {
+    flex-direction: column;
+  }
+
+  .item-row__actions {
+    width: 100%;
+  }
+
+  .item-row__actions .button {
+    flex: 1;
+  }
+
+  .manager-form__actions {
+    flex-direction: column-reverse;
+  }
+
+  .manager-form__actions .button {
     width: 100%;
   }
 

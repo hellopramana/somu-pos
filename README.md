@@ -35,6 +35,7 @@ Jalankan semua migration asli di [`supabase/migrations/`](supabase/migrations) b
 - `0002_brand_settings.sql` membuat tabel `public.brand_settings` (satu baris per deployment, `id = 1`) untuk identitas Brand, aturan Ongkir, Titik asal, dan aturan intake. RLS: hanya staf aktif yang boleh baca/tulis; anon ditolak. Migration ini juga:
   - Membuat RPC `public.get_public_brand_identity()` (`security definer`) yang hanya mengembalikan `brand_name`, `logo_url`, dan `accent_color` agar layar login bisa menampilkan identitas Brand sebelum auth.
   - Menyiapkan bucket Storage `brand-assets` (publik untuk dibaca, tulis/ubah/hapus hanya staf aktif) untuk logo Brand, terpisah dari bucket foto pelanggan.
+- `0003_services_wa_templates.sql` membuat tabel `public.services` (nama, harga integer rupiah, estimasi hari minimum/maksimum, deskripsi) dan `public.wa_templates` (nama, isi pesan). Constraint SQL menolak harga negatif, estimasi hari di luar `max ≥ min ≥ 1`, nama kosong, dan deskripsi lebih dari 500 karakter. RLS: hanya staf aktif yang boleh baca/tambah/ubah/hapus; anon ditolak.
 
 ### 2. Matikan signup publik
 
@@ -64,13 +65,13 @@ Pengguna dengan baris staf aktif bisa login. Bila pengaturan Brand belum ada, pe
 ## Struktur singkat
 
 - `src/pages/index.astro` — halaman static yang memasang island React `App`.
-- `src/components/` — layar login, Setup Brand/gate, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan), form pengaturan Brand + pemilih Titik asal (Leaflet + Photon).
-- `src/lib/domain/` — logika murni: guard staf/peran, validasi pengaturan Brand, gate Setup Brand, palet warna aksen, helper error + waktu sinkron terakhir.
-- `src/lib/supabase.ts`, `src/lib/staff-data.ts`, `src/lib/brand-data.ts` — Supabase client via environment, pengambilan staf, pengaturan Brand + RPC identitas publik, upload logo ke Storage.
+- `src/components/` — layar login, Setup Brand/gate, error state, shell 6 navigasi (Ringkasan, Order, Antar-Jemput, Pelanggan, Keuangan, Pengaturan), form pengaturan Brand + pemilih Titik asal (Leaflet + Photon), pengelola Layanan dan template pesan WA.
+- `src/lib/domain/` — logika murni: guard staf/peran, validasi pengaturan Brand, validasi Layanan, validasi dan render placeholder template pesan WA, gate Setup Brand, palet warna aksen, helper error + waktu sinkron terakhir.
+- `src/lib/supabase.ts`, `src/lib/staff-data.ts`, `src/lib/brand-data.ts`, `src/lib/service-data.ts`, `src/lib/wa-template-data.ts` — Supabase client via environment, pengambilan staf, pengaturan Brand + RPC identitas publik, upload logo ke Storage, CRUD Layanan dan template pesan WA.
 - `src/lib/brand-theme.ts`, `src/lib/geo/photon.ts` — penerapan CSS variable warna aksen dan pencarian alamat Photon.
-- `supabase/migrations/0001_staff.sql`, `0002_brand_settings.sql` — schema staf + pengaturan Brand, RLS, RPC identitas publik, bucket aset Brand.
+- `supabase/migrations/0001_staff.sql`, `0002_brand_settings.sql`, `0003_services_wa_templates.sql` — schema staf + pengaturan Brand + Layanan + template pesan WA, RLS, RPC identitas publik, bucket aset Brand.
 - `tests/domain/` — test Vitest untuk logika murni.
-- `tests/database/` — test PGlite yang menjalankan semua migration SQL asli (RLS staf + pengaturan Brand, RPC identitas publik).
+- `tests/database/` — test PGlite yang menjalankan semua migration SQL asli (RLS staf, pengaturan Brand, Layanan, template pesan WA, RPC identitas publik).
 
 ## Deploy Netlify
 

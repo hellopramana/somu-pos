@@ -5,6 +5,8 @@ import { roleLabel, type StaffRecord } from '../lib/domain/staff';
 import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
 import { BrandLogo } from './BrandLogo';
 import { BrandSettingsForm } from './BrandSettingsForm';
+import { ServiceManager } from './ServiceManager';
+import { WaTemplateManager } from './WaTemplateManager';
 
 interface AppShellProps {
   staff: StaffRecord;
@@ -159,21 +161,25 @@ export function AppShell({
 
         <main className="content-main">
           {activePage === 'pengaturan' ? (
-            <section className="settings-card">
-              <div className="settings-card__header">
-                <h2>Pengaturan Brand</h2>
-                <p>
-                  Ubah identitas Brand, aturan Ongkir, Titik asal, dan aturan
-                  intake. Perubahan berlaku untuk seluruh aplikasi Brand ini.
-                </p>
-              </div>
-              <BrandSettingsForm
-                initial={settings}
-                submitLabel="Simpan pengaturan"
-                onSubmit={onSubmitSettings}
-                onUploadLogo={onUploadLogo}
-              />
-            </section>
+            <div className="settings-stack">
+              <section className="settings-card">
+                <div className="settings-card__header">
+                  <h2>Pengaturan Brand</h2>
+                  <p>
+                    Ubah identitas Brand, aturan Ongkir, Titik asal, dan aturan
+                    intake. Perubahan berlaku untuk seluruh aplikasi Brand ini.
+                  </p>
+                </div>
+                <BrandSettingsForm
+                  initial={settings}
+                  submitLabel="Simpan pengaturan"
+                  onSubmit={onSubmitSettings}
+                  onUploadLogo={onUploadLogo}
+                />
+              </section>
+              <ServiceManager />
+              <WaTemplateManager />
+            </div>
           ) : (
             <section className="placeholder-card">
               <h2>{activeItem.label}</h2>
