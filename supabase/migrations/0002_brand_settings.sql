@@ -52,14 +52,8 @@ create policy "Staf aktif boleh mengubah pengaturan Brand"
   using (public.is_active_staff())
   with check (public.is_active_staff());
 
-create policy "Staf aktif boleh menghapus pengaturan Brand"
-  on public.brand_settings
-  for delete
-  to authenticated
-  using (public.is_active_staff());
-
 revoke all on public.brand_settings from anon;
-grant select, insert, update, delete on public.brand_settings to authenticated;
+grant select, insert, update on public.brand_settings to authenticated;
 
 create or replace function public.get_public_brand_identity()
 returns table (

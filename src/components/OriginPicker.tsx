@@ -50,7 +50,6 @@ function roundCoordinate(value: number): number {
 }
 
 export function OriginPicker({
-  address,
   latitude,
   longitude,
   onChange,
@@ -65,11 +64,27 @@ export function OriginPicker({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const markerRef = useRef<CircleMarker | null>(null);
-  const addressRef = useRef(address);
   const onChangeRef = useRef(onChange);
 
-  addressRef.current = address;
   onChangeRef.current = onChange;
+
+  function applyCoordinates(
+    nextLatitude: number,
+    nextLongitude: number,
+    place: PhotonPlace | null,
+  ) {
+    onChangeRef.current({
+      address: place?.label ?? '',
+      latitude: nextLatitude,
+      longitude: nextLongitude,
+    });
+
+    if (!place) {
+      setMessage(
+        'Alamat untuk titik yang dipilih tidak ditemukan. Isi alamat secara manual.',
+      );
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -105,22 +120,14 @@ export function OriginPicker({
         const nextLongitude = roundCoordinate(event.latlng.lng);
 
         onChangeRef.current({
-          address: addressRef.current,
+          address: '',
           latitude: nextLatitude,
           longitude: nextLongitude,
         });
 
         void reversePhoton(nextLatitude, nextLongitude)
-          .then((place) => {
-            if (place) {
-              onChangeRef.current({
-                address: place.label,
-                latitude: nextLatitude,
-                longitude: nextLongitude,
-              });
-            }
-          })
-          .catch(() => undefined);
+          .then((place) => applyCoordinates(nextLatitude, nextLongitude, place))
+          .catch(() => applyCoordinates(nextLatitude, nextLongitude, null));
       });
 
       mapRef.current = map;
@@ -255,20 +262,8 @@ export function OriginPicker({
         const nextLongitude = roundCoordinate(position.coords.longitude);
 
         void reversePhoton(nextLatitude, nextLongitude)
-          .then((place) => {
-            onChangeRef.current({
-              address: place?.label ?? addressRef.current,
-              latitude: nextLatitude,
-              longitude: nextLongitude,
-            });
-          })
-          .catch(() => {
-            onChangeRef.current({
-              address: addressRef.current,
-              latitude: nextLatitude,
-              longitude: nextLongitude,
-            });
-          })
+          .then((place) => applyCoordinates(nextLatitude, nextLongitude, place))
+          .catch(() => applyCoordinates(nextLatitude, nextLongitude, null))
           .finally(() => setLocating(false));
       },
       (error) => {

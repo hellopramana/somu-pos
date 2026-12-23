@@ -303,7 +303,9 @@ describe('migration pengaturan Brand + RLS', () => {
       ACTIVE_USER_ID,
       `delete from public.brand_settings where id = 1 returning id`,
     );
-    expect(deleted).toHaveLength(1);
+    expect(deleted).toHaveLength(0);
+
+    await db.query(`delete from public.brand_settings where id = 1`);
 
     const inserted = await asRole<{ brand_name: string }>(
       'authenticated',

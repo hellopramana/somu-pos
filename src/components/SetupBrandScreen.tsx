@@ -68,7 +68,6 @@ export function SetupBrandScreen({
             submitLabel="Simpan dan mulai"
             onSubmit={onSubmit}
             onUploadLogo={onUploadLogo}
-            successMessage="Setup Brand tersimpan."
           />
         </section>
       </main>

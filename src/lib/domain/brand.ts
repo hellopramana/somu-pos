@@ -238,21 +238,6 @@ export function identityFromSettings(settings: BrandSettings): BrandIdentity {
   };
 }
 
-export function normalizeIdentity(
-  identity: Partial<BrandIdentity> | null | undefined,
-): BrandIdentity | null {
-  if (!identity || !identity.brandName) {
-    return null;
-  }
-
-  return {
-    brandName: identity.brandName,
-    logoUrl: identity.logoUrl ?? null,
-    accentColor:
-      normalizeAccentColor(identity.accentColor) ?? DEFAULT_ACCENT_COLOR,
-  };
-}
-
 export function brandInitials(name: string): string {
   const words = name
     .trim()
