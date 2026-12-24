@@ -2,7 +2,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Label from '@radix-ui/react-label';
 import type { BrandSettings } from '../lib/domain/brand';
 import type { Customer } from '../lib/domain/customer';
-import type { OrderIntakeDraft } from '../lib/domain/order';
+import {
+  localDateInTimeZone,
+  type Order,
+  type OrderIntakeDraft,
+} from '../lib/domain/order';
+import {
+  calculateTotalTagihan,
+  formatPaymentDate,
+  sortPaymentsNewestFirst,
+  summarizePayments,
+  type Payment,
+  type PaymentDraft,
+  type PaymentSummary,
+} from '../lib/domain/payment';
 import {
   MAX_OVERRIDE_NOTE_LENGTH,
   MAX_PICKUP_ADDRESS_LENGTH,
@@ -24,8 +37,13 @@ import {
 import { fetchCustomers } from '../lib/customer-data';
 import {
   createOrder,
+  fetchOrders,
   recalculatePickupGroupOngkir,
 } from '../lib/order-data';
+import {
+  createPayment,
+  fetchPayments,
+} from '../lib/payment-data';
 import {
   createPickupGroup,
   fetchPickupGroups,
@@ -35,6 +53,7 @@ import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
 import { OriginPicker, type OriginValue } from './OriginPicker';
+import { PaymentForm } from './PaymentForm';
 
 interface PickupGroupManagerProps {
   settings: BrandSettings;
@@ -89,6 +108,10 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
   const [orderFormKey, setOrderFormKey] = useState(0);
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -96,14 +119,19 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     try {
       const client = getSupabaseClient();
-      const [customerList, groupList, serviceList] = await Promise.all([
-        fetchCustomers(client),
-        fetchPickupGroups(client),
-        fetchServices(client),
-      ]);
+      const [customerList, groupList, serviceList, orderList, paymentList] =
+        await Promise.all([
+          fetchCustomers(client),
+          fetchPickupGroups(client),
+          fetchServices(client),
+          fetchOrders(client),
+          fetchPayments(client),
+        ]);
       setCustomers(customerList);
       setGroups(sortGroups(groupList));
       setServices(serviceList);
+      setOrders(orderList);
+      setPayments(paymentList);
     } catch (error) {
       setLoadError(
         errorMessage(error, 'Data Antar-Jemput gagal dimuat. Coba lagi.'),
@@ -160,6 +188,67 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const isOutOfRadius =
     calculation?.status === 'out_of_radius' ||
     (calculation?.status === 'ok' && calculation.outOfRadius);
+
+  const paymentSummaries = useMemo(() => {
+    const pricesByGroup = new Map<string, number[]>();
+
+    for (const order of orders) {
+      const list = pricesByGroup.get(order.pickupGroupId) ?? [];
+      list.push(order.servicePrice);
+      pricesByGroup.set(order.pickupGroupId, list);
+    }
+
+    const paymentsByGroup = new Map<string, Payment[]>();
+
+    for (const payment of payments) {
+      const list = paymentsByGroup.get(payment.pickupGroupId) ?? [];
+      list.push(payment);
+      paymentsByGroup.set(payment.pickupGroupId, list);
+    }
+
+    const summaries = new Map<string, PaymentSummary>();
+
+    for (const group of groups) {
+      if (!group.id) {
+        continue;
+      }
+
+      const totalTagihan = calculateTotalTagihan(
+        pricesByGroup.get(group.id) ?? [],
+        group.ongkir,
+      );
+      summaries.set(
+        group.id,
+        summarizePayments({
+          totalTagihan,
+          payments: paymentsByGroup.get(group.id) ?? [],
+        }),
+      );
+    }
+
+    return summaries;
+  }, [groups, orders, payments]);
+
+  const selectedGroup =
+    selectedGroupId === null
+      ? null
+      : (groups.find((group) => group.id === selectedGroupId) ?? null);
+  const selectedSummary = selectedGroup?.id
+    ? (paymentSummaries.get(selectedGroup.id) ?? null)
+    : null;
+  const selectedPayments = useMemo(
+    () =>
+      sortPaymentsNewestFirst(
+        payments.filter(
+          (payment) => payment.pickupGroupId === selectedGroupId,
+        ),
+      ),
+    [payments, selectedGroupId],
+  );
+  const paymentDefaultDate = useMemo(
+    () => localDateInTimeZone(new Date(), settings.timezone),
+    [settings.timezone],
+  );
 
   const orderGroup =
     orderGroupId === null
@@ -223,6 +312,8 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     setDraft(EMPTY_DRAFT);
     setErrors({});
     setEditingId(null);
+    setSelectedGroupId(null);
+    setPaymentNotice(null);
     setSubmitError(null);
     setPickerResetKey((current) => current + 1);
   }
@@ -234,6 +325,8 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     setOrderGroupId(null);
     setOrderNotice(null);
+    setSelectedGroupId(null);
+    setPaymentNotice(null);
     setEditingId(group.id);
     setDraft({
       customerId: group.customerId,
@@ -249,6 +342,20 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     setSubmitError(null);
     setNotice(null);
     setPickerResetKey((current) => current + 1);
+  }
+
+  function openDetail(group: PickupGroup) {
+    if (!group.id) {
+      return;
+    }
+
+    setOrderGroupId(null);
+    setOrderNotice(null);
+    setEditingId(null);
+    setSubmitError(null);
+    setNotice(null);
+    setPaymentNotice(null);
+    setSelectedGroupId(group.id);
   }
 
   function customerLabel(group: PickupGroup): string {
@@ -269,6 +376,9 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     setOrderGroupId(group.id);
     setOrderFormKey((current) => current + 1);
+    setSelectedGroupId(null);
+    setEditingId(null);
+    setPaymentNotice(null);
     setOrderNotice(null);
     setSubmitError(null);
     setNotice(null);
@@ -277,6 +387,27 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   function closeOrderForm() {
     setOrderGroupId(null);
     setOrderNotice(null);
+  }
+
+  async function handleCreatePayment(draft: PaymentDraft) {
+    if (!selectedGroup?.id) {
+      throw new Error('Grup pickup tidak ditemukan.');
+    }
+
+    setPaymentNotice(null);
+
+    const client = getSupabaseClient();
+    const created = await createPayment(client, {
+      ...draft,
+      pickupGroupId: selectedGroup.id,
+    });
+
+    setPayments((current) => [...current, created]);
+    setPaymentNotice(
+      created.amount < 0
+        ? 'Refund tercatat di Riwayat Pembayaran.'
+        : 'Pembayaran tercatat di Riwayat Pembayaran.',
+    );
   }
 
   async function handleCreateOrder(values: OrderIntakeDraft) {
@@ -510,54 +641,87 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
           </p>
         ) : (
           <ul className="item-list">
-            {groups.map((group) => (
-              <li key={group.id ?? group.customerId} className="item-row">
-                <div className="item-row__main">
-                  <div className="item-row__title">
-                    {customerLabel(group)}
-                    {group.radiusOverride ? (
-                      <span className="item-row__badge item-row__badge--warning">
-                        Override radius
-                      </span>
+            {groups.map((group) => {
+              const summary = group.id
+                ? (paymentSummaries.get(group.id) ?? null)
+                : null;
+
+              return (
+                <li
+                  key={group.id ?? group.customerId}
+                  className={`item-row pickup-row${
+                    selectedGroupId === group.id ? ' pickup-row--selected' : ''
+                  }`}
+                >
+                  <div className="item-row__main">
+                    <div className="item-row__title">
+                      {customerLabel(group)}
+                      {summary ? (
+                        <span
+                          className="item-row__badge payment-status"
+                          data-status={summary.status}
+                        >
+                          {summary.status}
+                        </span>
+                      ) : null}
+                      {group.radiusOverride ? (
+                        <span className="item-row__badge item-row__badge--warning">
+                          Override radius
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="item-row__meta">
+                      Jadwal jemput:{' '}
+                      {formatPickupSchedule(group.pickupDate, group.pickupTime)}
+                    </p>
+                    <p className="item-row__description">{group.address}</p>
+                    <p className="item-row__meta">
+                      Jarak {group.distanceKm} km · Ongkir{' '}
+                      {group.ongkir === 0
+                        ? 'Gratis ongkir'
+                        : formatRupiah(group.ongkir)}
+                    </p>
+                    {summary ? (
+                      <p className="item-row__meta">
+                        Total tagihan {formatRupiah(summary.totalTagihan)} · Sisa
+                        tagihan {formatRupiah(summary.sisaTagihan)}
+                      </p>
+                    ) : null}
+                    {group.radiusOverride && group.overrideNote ? (
+                      <p className="item-row__description">
+                        Catatan override: {group.overrideNote}
+                      </p>
                     ) : null}
                   </div>
-                  <p className="item-row__meta">
-                    Jadwal jemput:{' '}
-                    {formatPickupSchedule(group.pickupDate, group.pickupTime)}
-                  </p>
-                  <p className="item-row__description">{group.address}</p>
-                  <p className="item-row__meta">
-                    Jarak {group.distanceKm} km · Ongkir{' '}
-                    {group.ongkir === 0
-                      ? 'Gratis ongkir'
-                      : formatRupiah(group.ongkir)}
-                  </p>
-                  {group.radiusOverride && group.overrideNote ? (
-                    <p className="item-row__description">
-                      Catatan override: {group.overrideNote}
-                    </p>
-                  ) : null}
-                </div>
-                <div className="item-row__actions">
-                  <button
-                    type="button"
-                    className="button button--primary button--small"
-                    onClick={() => openOrderForm(group)}
-                    disabled={saving || !group.id}
-                  >
-                    Tambah Order
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={() => startEdit(group)}
-                    disabled={saving || !group.id}
-                  >
-                    Ubah
-                  </button>
-                </div>
-              </li>
-            ))}
+                  <div className="item-row__actions pickup-row__actions">
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      onClick={() => openDetail(group)}
+                      disabled={!group.id}
+                    >
+                      Detail
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--primary button--small"
+                      onClick={() => openOrderForm(group)}
+                      disabled={saving || !group.id}
+                    >
+                      Tambah Order
+                    </button>
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      onClick={() => startEdit(group)}
+                      disabled={saving || !group.id}
+                    >
+                      Ubah
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -594,6 +758,122 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
             onSubmit={handleCreateOrder}
             onCancel={closeOrderForm}
           />
+        </section>
+      ) : selectedGroup ? (
+        <section className="settings-card pickup-detail">
+          <div className="settings-card__header">
+            <h2>Detail Grup pickup</h2>
+            <p>
+              {customerLabel(selectedGroup)} ·{' '}
+              {formatPickupSchedule(
+                selectedGroup.pickupDate,
+                selectedGroup.pickupTime,
+              )}
+            </p>
+            <p>{selectedGroup.address}</p>
+          </div>
+
+          {selectedSummary ? (
+            <>
+              <div className="order-detail__title">
+                <div className="item-row__title">
+                  Status pembayaran
+                  <span
+                    className="item-row__badge payment-status"
+                    data-status={selectedSummary.status}
+                  >
+                    {selectedSummary.status}
+                  </span>
+                </div>
+              </div>
+              <dl className="detail-list">
+                <div>
+                  <dt>Total tagihan</dt>
+                  <dd>{formatRupiah(selectedSummary.totalTagihan)}</dd>
+                </div>
+                <div>
+                  <dt>Sisa tagihan</dt>
+                  <dd>{formatRupiah(selectedSummary.sisaTagihan)}</dd>
+                </div>
+                <div>
+                  <dt>Status pembayaran</dt>
+                  <dd>
+                    <span
+                      className="item-row__badge payment-status"
+                      data-status={selectedSummary.status}
+                    >
+                      {selectedSummary.status}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </>
+          ) : null}
+
+          <section className="customer-history">
+            <h3>Riwayat Pembayaran</h3>
+            {paymentNotice ? (
+              <p className="form-notice" role="status">
+                {paymentNotice}
+              </p>
+            ) : null}
+            {selectedPayments.length === 0 ? (
+              <p className="manager-empty">
+                Belum ada Riwayat Pembayaran untuk Grup pickup ini.
+              </p>
+            ) : (
+              <ol className="payment-history-list">
+                {selectedPayments.map((payment, index) => (
+                  <li
+                    key={payment.id ?? `${payment.paymentDate}-${index}`}
+                    className="payment-history-item"
+                  >
+                    <div className="order-history-item__header">
+                      <span
+                        className={`payment-history-item__amount${
+                          payment.amount < 0
+                            ? ' payment-history-item__amount--refund'
+                            : ''
+                        }`}
+                      >
+                        {payment.amount < 0 ? 'Refund' : 'Pembayaran'}{' '}
+                        {formatRupiah(Math.abs(payment.amount))}
+                      </span>
+                      {index === 0 ? (
+                        <span className="item-row__badge order-history-badge">
+                          Terbaru
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="order-history-item__meta">
+                      {formatPaymentDate(payment.paymentDate)} · Metode{' '}
+                      {payment.method}
+                    </p>
+                    {payment.note ? (
+                      <p className="order-history-item__note">
+                        Catatan: {payment.note}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+
+          <section className="customer-history">
+            <h3>Catat Transaksi</h3>
+            <p className="form-hint">
+              Catat Pembayaran atau Refund untuk Grup pickup ini. Refund
+              disimpan sebagai nominal negatif.
+            </p>
+            <PaymentForm
+              key={selectedGroup.id}
+              pickupGroupId={selectedGroup.id ?? ''}
+              defaultDate={paymentDefaultDate}
+              submitLabel="Simpan transaksi"
+              onSubmit={handleCreatePayment}
+            />
+          </section>
         </section>
       ) : (
       <section className="settings-card">

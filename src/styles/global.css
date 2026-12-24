@@ -1203,6 +1203,66 @@ button {
   color: #9a5b00;
 }
 
+.pickup-row--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.pickup-row__actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.payment-status[data-status='Belum Dibayar'] {
+  background: #eef1f6;
+  color: #475569;
+}
+
+.payment-status[data-status='DP'] {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
+.payment-status[data-status='Lunas'] {
+  background: #e8f7ee;
+  color: #146c3b;
+}
+
+.payment-status[data-status='Refund'] {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.payment-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.payment-history-item {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.payment-history-item:first-child {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.payment-history-item__amount {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.payment-history-item__amount--refund {
+  color: var(--color-danger-text);
+}
+
 @media (max-width: 980px) {
   .pickup-layout {
     grid-template-columns: 1fr;
