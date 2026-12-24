@@ -1,39 +1,42 @@
 # Context
 
-Repo: Somu POS — aplikasi web white-label untuk bisnis cuci sepatu (Astro static + React islands + Radix UI + TypeScript + Supabase, deploy Netlify; satu deployment per Brand). Ticket #2–#8 sudah terimplementasi: login Supabase Auth, `staff` + RLS, `brand_settings` + RLS + Setup Brand gate, Pengaturan, Pelanggan, Antar-Jemput, Order, Riwayat Order/Cuci ulang/Garansi — semua dengan test Vitest + PGlite.
+Repo: Somu POS — aplikasi web white-label untuk bisnis cuci sepatu (Astro static + React islands + Radix UI + TypeScript + Supabase, deploy Netlify; satu deployment per Brand). Ticket #2–#9 sudah terimplementasi: login Supabase Auth, `staff` + RLS, `brand_settings` + RLS + Setup Brand gate, Pengaturan, Pelanggan, Antar-Jemput, Order (+ riwayat/Cuci ulang/Garansi + Foto before/after) — semua dengan test Vitest + PGlite.
 
 Baca dulu sebelum mulai:
 - `AGENTS.md`, `docs/agents/*.md`, `GLOSSARY.md`, `docs/adr/0001`–`0004`, `README.md`
-- Spec #1 dan ticket #9: `gh issue view 9 -R hellopramana/somu-pos`
+- Spec #1 dan ticket #10: `gh issue view 10 -R hellopramana/somu-pos`
 - Kode yang ada di `src/`, `supabase/`, `tests/`
 - `brand/Somu Shoecare - Profil Bisnis.md` hanya konteks bisnis; JANGAN hardcode data Somu.
 
 # Task
 
-Implementasikan **hanya ticket #9** ("08 — Foto before/after") sesuai acceptance criteria issue #9.
+Implementasikan **hanya ticket #10** ("09 — Pembayaran & Status pembayaran") sesuai acceptance criteria issue #10.
 
 Yang harus jadi:
 - Migration SQL baru (jangan ubah migrasi lama):
-  - Tabel metadata `order_photos`: id, `order_id` wajib (FK ke `orders`), tahap (`before`/`after`), label (depan, belakang, kiri, kanan, atas, bawah), lokasi file di Storage, nama file, MIME type, ukuran, timestamp; satu slot unik per Order + tahap + label.
-  - RLS metadata: staf aktif boleh baca/tambah/ubah/hapus; anon dan staf non-aktif ditolak.
-  - Bucket Storage privat `order-photos` (public = false, batas 10 MB, hanya JPEG/PNG/WebP) + kebijakan Storage: staf aktif boleh baca/tulis/ubah/hapus di bucket itu; anon ditolak. Ingat: JANGAN `alter table storage.objects enable row level security` (RLS sudah aktif dan bukan milik project); buat policy dengan `drop policy if exists` lalu `create policy`, dan bungkus kondisi tabel `storage.*` dengan `to_regclass(...)` seperti migrasi `0002`.
+  - Tabel ledger `payments` (Pembayaran) per Grup pickup: id, `pickup_group_id` wajib (FK ke `pickup_groups`), nominal (integer, tidak boleh 0; Pembayaran positif, Refund negatif), tanggal, metode (`Tunai`/`Transfer`/`QRIS`), catatan, timestamp.
+  - RLS: hanya staf aktif yang boleh membaca dan menambah Pembayaran; anon dan staf non-aktif ditolak. (Ticket tidak meminta ubah/hapus transaksi, jadi jangan tambah izin/policy ubah/hapus.)
+  - Constraint database untuk nominal, metode, tanggal, dan FK Grup pickup; pemasukan/refund negatif tersimpan di ledger yang sama.
 - Domain TypeScript murni (diuji Vitest):
-  - Daftar 12 slot foto (6 sebelum + 6 sesudah) dengan label yang benar.
-  - Validasi file foto: hanya `image/jpeg`, `image/png`, `image/webp`; ukuran 1 byte sampai 10 MB; helper path/nama dan validasi slot.
-  - Test membuktikan slot, validasi tipe/ukuran, dan penolakan slot/tipe yang tidak valid.
-- UI di detail Order (mengganti placeholder "Foto Order"):
-  - 12 slot foto: 6 `before` dan 6 `after` (depan, belakang, kiri, kanan, atas, bawah); setiap slot bisa unggah, lihat (gambar via signed URL privat), ganti, dan hapus.
-  - Validasi tipe/ukuran dengan pesan bahasa Indonesia; tombol nonaktif saat proses berjalan; error state saat memuat foto gagal dengan tombol "Coba lagi".
-  - Unggah foto after TIDAK boleh mengubah Status order secara otomatis.
-  - Desktop-first, mobile responsive, semua teks UI bahasa Indonesia, komponen konsisten dengan halaman yang ada.
-- Data layer Supabase: ambil daftar foto + signed URL, unggah/ganti (upsert slot), hapus; file disimpan di bucket privat `order-photos` (tidak pernah publik).
-- Test PGlite menjalankan semua migration asli (buat shim `storage.buckets`/`storage.objects` bila perlu agar migrasi Storage ikut berjalan) dan membuktikan: anon ditolak membaca/menulis metadata & objek Storage, staf aktif boleh, staf non-aktif ditolak, constraint slot/tahap/MIME/ukuran/FK Order diuji, kebijakan Storage bucket `order-photos` mengizinkan staf aktif dan menolak anon.
-- Pertahankan semua perilaku/test ticket #2–#8. Semua teks UI bahasa Indonesia.
+  - Validasi Pembayaran: nominal bulat tidak nol (Pembayaran > 0, Refund < 0), tanggal valid, metode salah satu `Tunai`/`Transfer`/`QRIS`, catatan maksimal wajar.
+  - Derivasi **Status pembayaran** dari ledger dan total tagihan Grup pickup:
+    - Total tagihan = Σ harga Layanan semua Order di grup + Ongkir grup.
+    - Total bersih = jumlah semua transaksi (pembayaran positif ditambah refund negatif).
+    - `Belum Dibayar` bila total bersih 0; `Refund` bila ada pengembalian dan total bersih ≤ 0; `DP` bila 0 < total bersih < total tagihan; `Lunas` bila total bersih ≥ total tagihan.
+  - Hitung sisa tagihan (minimal 0) dari total tagihan − total bersih.
+  - Test membuktikan semua kasus: belum dibayar, DP, DP lalu Lunas, lunas lebih, refund penuh, refund sebagian, beberapa pembayaran + refund, dan validasi field.
+- UI:
+  - Halaman Antar-Jemput menampilkan daftar Grup pickup beserta total tagihan, sisa tagihan, dan Status pembayaran (badge).
+  - Detail Grup pickup menampilkan total tagihan, sisa, Status pembayaran, dan **Riwayat Pembayaran** per grup (tanggal, nominal/pengembalian, metode, catatan; terbaru jelas).
+  - Form catat transaksi per Grup pickup: nominal, tanggal, metode (`Tunai`/`Transfer`/`QRIS`), catatan, serta pilihan jenis Pembayaran atau Refund (Refund disimpan sebagai nominal negatif). Validasi bahasa Indonesia; setelah simpan, status & sisa tagihan ikut berubah.
+  - Error state + tombol "Coba lagi" mengikuti pola halaman sebelumnya; desktop-first, mobile responsive, semua teks UI bahasa Indonesia.
+- Test PGlite menjalankan semua migration asli dan membuktikan: anon ditolak baca/tulis ledger Pembayaran, staf aktif boleh baca/tambah, staf non-aktif ditolak, constraint nominal/metode/FK Grup pickup diuji.
+- Pertahankan semua perilaku/test ticket #2–#9. Semua teks UI bahasa Indonesia.
 - npm scripts `check`, `test`, `build` semua hijau (jalankan sebelum selesai).
-- Commit pekerjaan ke branch `main` (jangan push). Pesan commit menjelaskan ticket #9 dan akhiri dengan baris:
+- Commit pekerjaan ke branch `main` (jangan push). Pesan commit menjelaskan ticket #10 dan akhiri dengan baris:
   `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`
 
-Di luar scope: ticket #10 dst (pembayaran, keuangan, ringkasan, pesan WA), kredensial/deploy produksi nyata. Jangan ubah `.sandcastle/` atau `.commandcode/`.
+Di luar scope: ticket #11 dst (Keuangan, ringkasan, pesan WA), kredensial/deploy produksi nyata. Jangan ubah `.sandcastle/` atau `.commandcode/`.
 
 # Done
 
