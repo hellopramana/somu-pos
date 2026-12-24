@@ -38,6 +38,7 @@ import { fetchPickupGroups } from '../lib/pickup-data';
 import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
+import { OrderPhotoManager } from './OrderPhotoManager';
 
 interface OrderManagerProps {
   settings: BrandSettings;
@@ -852,13 +853,12 @@ export function OrderManager({ settings }: OrderManagerProps) {
               )}
             </section>
 
-            <section className="customer-history">
-              <h3>Foto Order</h3>
-              <p className="manager-empty">
-                Area foto before/after masih placeholder dan akan tersedia pada
-                tiket berikutnya.
-              </p>
-            </section>
+            {selectedOrder.id ? (
+              <OrderPhotoManager
+                key={selectedOrder.id}
+                orderId={selectedOrder.id}
+              />
+            ) : null}
           </>
         ) : (
           <p className="manager-empty">
