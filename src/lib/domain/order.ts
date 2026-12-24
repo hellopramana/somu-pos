@@ -180,7 +180,12 @@ export function validateOrderIntake(
       .map((item) => item.trim().toLowerCase())
       .filter(Boolean);
 
-    if (rejected.includes(material.toLowerCase())) {
+    const normalizedMaterial = material.toLowerCase();
+    if (
+      rejected.some(
+        (item) => normalizedMaterial === item || normalizedMaterial.includes(item),
+      )
+    ) {
       errors.material = `Bahan "${material}" termasuk bahan yang ditolak Brand.`;
     }
   }

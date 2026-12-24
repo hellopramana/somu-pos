@@ -3,7 +3,6 @@ import * as Label from '@radix-ui/react-label';
 import type { BrandSettings } from '../lib/domain/brand';
 import {
   ORDER_STATUSES,
-  calculateGroupBilling,
   filterOrders,
   formatOrderDate,
   type GroupBilling,
@@ -45,22 +44,13 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-function toEditInitial(
-  order: Order,
-  services: Service[],
-): {
+function toEditInitial(order: Order): {
   values: OrderIntakeDraft;
   snapshotOption: { name: string; price: number } | null;
 } {
-  const matching = services.find(
-    (service) =>
-      service.name === order.serviceName &&
-      service.price === order.servicePrice,
-  );
-
   return {
     values: {
-      serviceId: matching?.id ?? SNAPSHOT_SERVICE_ID,
+      serviceId: SNAPSHOT_SERVICE_ID,
       material: order.material,
       brandModel: order.brandModel,
       looseSole: order.looseSole,
@@ -70,9 +60,7 @@ function toEditInitial(
       notes: order.notes,
       estimatedCompletionDate: order.estimatedCompletionDate,
     },
-    snapshotOption: matching
-      ? null
-      : { name: order.serviceName, price: order.servicePrice },
+    snapshotOption: { name: order.serviceName, price: order.servicePrice },
   };
 }
 
@@ -154,18 +142,24 @@ export function OrderManager({ settings }: OrderManagerProps) {
         continue;
       }
 
-      map.set(
-        groupId,
-        calculateGroupBilling({
-          servicePrices: groupOrders.map((order) => order.servicePrice),
-          normalOngkir: group.normalOngkir,
-          freeShippingMin: settings.freeShippingMin,
-        }),
+      const totalServicePrice = groupOrders.reduce(
+        (sum, order) =>
+          Number.isFinite(order.servicePrice) && order.servicePrice > 0
+            ? sum + order.servicePrice
+            : sum,
+        0,
       );
+
+      map.set(groupId, {
+        totalServicePrice,
+        freeShipping: group.ongkir === 0 && group.normalOngkir > 0,
+        ongkir: group.ongkir,
+        totalTagihan: totalServicePrice + group.ongkir,
+      });
     }
 
     return map;
-  }, [ordersByGroup, groupById, settings.freeShippingMin]);
+  }, [ordersByGroup, groupById]);
 
   const filteredOrders = useMemo(
     () =>
@@ -214,25 +208,8 @@ export function OrderManager({ settings }: OrderManagerProps) {
       throw new Error('Order tidak ditemukan.');
     }
 
-    let serviceName: string;
-    let servicePrice: number;
-
-    if (values.serviceId === SNAPSHOT_SERVICE_ID) {
-      serviceName = editingOrder.serviceName;
-      servicePrice = editingOrder.servicePrice;
-    } else {
-      const service = services.find(
-        (item) => item.id === values.serviceId,
-      );
-
-      if (!service) {
-        throw new Error('Layanan yang dipilih tidak ditemukan.');
-      }
-
-      serviceName = service.name;
-      servicePrice = service.price;
-    }
-
+    const serviceName = editingOrder.serviceName;
+    const servicePrice = editingOrder.servicePrice;
     const client = getSupabaseClient();
     const updated = await updateOrder(client, editingOrder.id, {
       serviceName,
@@ -279,7 +256,7 @@ export function OrderManager({ settings }: OrderManagerProps) {
   }
 
   const editInitial =
-    editingOrder === null ? null : toEditInitial(editingOrder, services);
+    editingOrder === null ? null : toEditInitial(editingOrder);
   const selectedBilling = selectedOrder
     ? (billingByGroup.get(selectedOrder.pickupGroupId) ?? null)
     : null;

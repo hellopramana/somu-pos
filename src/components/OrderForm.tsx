@@ -65,7 +65,7 @@ export function OrderForm({
     initialValues ? { ...initialValues } : EmptyOrderIntake(),
   );
   const [errors, setErrors] = useState<Partial<Record<OrderField, string>>>({});
-  const [rangeEdited, setRangeEdited] = useState(false);
+  const [estimatedEdited, setEstimatedEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -104,7 +104,7 @@ export function OrderForm({
     setValues((current) => {
       const next: OrderIntakeDraft = { ...current, serviceId };
 
-      if (!rangeEdited && maxDays !== null) {
+      if (!estimatedEdited && maxDays !== null) {
         next.estimatedCompletionDate = defaultEstimatedCompletionDate({
           now: new Date(),
           timezone: settings.timezone,
@@ -121,7 +121,7 @@ export function OrderForm({
   }
 
   function handleDateChange(value: string) {
-    setRangeEdited(true);
+    setEstimatedEdited(true);
     updateField('estimatedCompletionDate', value);
   }
 
@@ -181,7 +181,7 @@ export function OrderForm({
           className="field__input"
           value={values.serviceId}
           onChange={(event) => handleServiceChange(event.target.value)}
-          disabled={saving}
+          disabled={saving || Boolean(snapshotOption)}
         >
           <option value="">Pilih Layanan</option>
           {snapshotOption ? (
@@ -189,12 +189,14 @@ export function OrderForm({
               {snapshotOption.name} — {formatRupiah(snapshotOption.price)} (snapshot saat ini)
             </option>
           ) : null}
-          {services.map((service) => (
-            <option key={service.id ?? service.name} value={service.id ?? ''}>
-              {service.name} — {formatRupiah(service.price)} — estimasi{' '}
-              {serviceEstimateLabel(service)}
-            </option>
-          ))}
+          {snapshotOption
+            ? null
+            : services.map((service) => (
+                <option key={service.id ?? service.name} value={service.id ?? ''}>
+                  {service.name} — {formatRupiah(service.price)} — estimasi{' '}
+                  {serviceEstimateLabel(service)}
+                </option>
+              ))}
         </select>
         {errors.serviceId ? (
           <p className="field__error" role="alert">

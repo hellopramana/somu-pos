@@ -159,6 +159,13 @@ describe('validasi intake Order', () => {
     ).toBe(false);
 
     expect(
+      validateOrderIntake(
+        { ...VALID_DRAFT, material: 'Suede (kulit)' },
+        RULES,
+      ).valid,
+    ).toBe(false);
+
+    expect(
       validateOrderIntake({ ...VALID_DRAFT, material: 'kanvas' }, RULES).valid,
     ).toBe(true);
   });
