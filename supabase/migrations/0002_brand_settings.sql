@@ -1,4 +1,4 @@
-create table public.brand_settings (
+create table if not exists public.brand_settings (
   id smallint primary key default 1 check (id = 1),
   brand_name text not null check (char_length(btrim(brand_name)) > 0),
   logo_url text,
@@ -33,18 +33,21 @@ create table public.brand_settings (
 
 alter table public.brand_settings enable row level security;
 
+drop policy if exists "Staf aktif boleh membaca pengaturan Brand" on public.brand_settings;
 create policy "Staf aktif boleh membaca pengaturan Brand"
   on public.brand_settings
   for select
   to authenticated
   using (public.is_active_staff());
 
+drop policy if exists "Staf aktif boleh menambah pengaturan Brand" on public.brand_settings;
 create policy "Staf aktif boleh menambah pengaturan Brand"
   on public.brand_settings
   for insert
   to authenticated
   with check (public.is_active_staff());
 
+drop policy if exists "Staf aktif boleh mengubah pengaturan Brand" on public.brand_settings;
 create policy "Staf aktif boleh mengubah pengaturan Brand"
   on public.brand_settings
   for update
@@ -83,8 +86,6 @@ begin
   end if;
 
   if to_regclass('storage.objects') is not null then
-    execute 'alter table storage.objects enable row level security';
-
     execute 'drop policy if exists "Aset Brand boleh dibaca publik" on storage.objects';
     execute 'create policy "Aset Brand boleh dibaca publik"
       on storage.objects
