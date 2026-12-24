@@ -1,5 +1,15 @@
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import {
+  BarChartIcon,
+  ClipboardIcon,
+  CubeIcon,
+  DashboardIcon,
+  ExitIcon,
+  GearIcon,
+  HamburgerMenuIcon,
+  PersonIcon,
+} from '@radix-ui/react-icons';
 import type { BrandSettings } from '../lib/domain/brand';
 import { roleLabel, type StaffRecord } from '../lib/domain/staff';
 import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
@@ -25,6 +35,15 @@ type StaffSummaryProps = Pick<
   'staff' | 'onSignOut' | 'signingOut'
 >;
 
+const NAV_ICONS = {
+  ringkasan: DashboardIcon,
+  order: ClipboardIcon,
+  'antar-jemput': CubeIcon,
+  pelanggan: PersonIcon,
+  keuangan: BarChartIcon,
+  pengaturan: GearIcon,
+} as const;
+
 function StaffSummary({ staff, onSignOut, signingOut }: StaffSummaryProps) {
   return (
     <div className="staff-summary">
@@ -38,6 +57,7 @@ function StaffSummary({ staff, onSignOut, signingOut }: StaffSummaryProps) {
         onClick={() => void onSignOut()}
         disabled={signingOut}
       >
+        <ExitIcon className="button__icon" aria-hidden="true" />
         {signingOut ? 'Keluar...' : 'Keluar'}
       </button>
     </div>
@@ -53,17 +73,22 @@ interface NavListProps {
 function NavList({ items, activePage, onSelect }: NavListProps) {
   return (
     <nav className="nav-list" aria-label="Navigasi utama">
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className={`nav-item${activePage === item.id ? ' nav-item--active' : ''}`}
-          aria-current={activePage === item.id ? 'page' : undefined}
-          onClick={() => onSelect(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
+      {items.map((item) => {
+        const Icon = NAV_ICONS[item.id];
+
+        return (
+          <button
+            key={item.id}
+            type="button"
+            className={`nav-item${activePage === item.id ? ' nav-item--active' : ''}`}
+            aria-current={activePage === item.id ? 'page' : undefined}
+            onClick={() => onSelect(item.id)}
+          >
+            <Icon className="nav-item__icon" aria-hidden="true" />
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
     </nav>
   );
 }
@@ -114,6 +139,7 @@ export function AppShell({
                 className="button button--ghost button--small"
                 aria-label="Buka navigasi"
               >
+                <HamburgerMenuIcon className="button__icon" aria-hidden="true" />
                 Menu
               </button>
             </Dialog.Trigger>
