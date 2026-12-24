@@ -1194,3 +1194,107 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Order */
+.order-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 22px;
+  align-items: start;
+  max-width: 1180px;
+}
+
+.order-layout .settings-card {
+  max-width: none;
+}
+
+.order-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.order-filters__search {
+  flex: 1;
+  min-width: 220px;
+}
+
+.order-filters__status {
+  min-width: 200px;
+}
+
+.order-row--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.order-status[data-status='Baru'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.order-status[data-status='Diproses'] {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
+.order-status[data-status='Siap Diambil / Diantar'] {
+  background: #e8f7ee;
+  color: #146c3b;
+}
+
+.order-status[data-status='Selesai'] {
+  background: #e8f7ee;
+  color: #146c3b;
+}
+
+.order-status[data-status='Dibatalkan'] {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.order-detail__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.order-detail .manager-form {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.order-billing-detail {
+  display: block;
+  margin-top: 4px;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.order-form .field__error {
+  margin-top: 2px;
+}
+
+@media (max-width: 980px) {
+  .order-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .order-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .order-filters__search,
+  .order-filters__status {
+    min-width: 0;
+  }
+}

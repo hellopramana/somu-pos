@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import * as Label from '@radix-ui/react-label';
 import type { BrandSettings } from '../lib/domain/brand';
 import type { Customer } from '../lib/domain/customer';
+import type { OrderIntakeDraft } from '../lib/domain/order';
 import {
   MAX_OVERRIDE_NOTE_LENGTH,
   MAX_PICKUP_ADDRESS_LENGTH,
@@ -14,7 +15,7 @@ import {
   type PickupGroupDraft,
   type PickupGroupField,
 } from '../lib/domain/pickup';
-import { formatRupiah } from '../lib/domain/service';
+import { formatRupiah, type Service } from '../lib/domain/service';
 import {
   describeLoadError,
   isConfigError,
@@ -22,11 +23,17 @@ import {
 } from '../lib/domain/sync';
 import { fetchCustomers } from '../lib/customer-data';
 import {
+  createOrder,
+  recalculatePickupGroupOngkir,
+} from '../lib/order-data';
+import {
   createPickupGroup,
   fetchPickupGroups,
   updatePickupGroup,
 } from '../lib/pickup-data';
+import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
+import { OrderForm } from './OrderForm';
 import { OriginPicker, type OriginValue } from './OriginPicker';
 
 interface PickupGroupManagerProps {
@@ -67,6 +74,7 @@ function sortGroups(groups: PickupGroup[]): PickupGroup[] {
 export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PickupGroupDraft>(EMPTY_DRAFT);
@@ -78,6 +86,9 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pickerResetKey, setPickerResetKey] = useState(0);
+  const [orderGroupId, setOrderGroupId] = useState<string | null>(null);
+  const [orderFormKey, setOrderFormKey] = useState(0);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -85,12 +96,14 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     try {
       const client = getSupabaseClient();
-      const [customerList, groupList] = await Promise.all([
+      const [customerList, groupList, serviceList] = await Promise.all([
         fetchCustomers(client),
         fetchPickupGroups(client),
+        fetchServices(client),
       ]);
       setCustomers(customerList);
       setGroups(sortGroups(groupList));
+      setServices(serviceList);
     } catch (error) {
       setLoadError(
         errorMessage(error, 'Data Antar-Jemput gagal dimuat. Coba lagi.'),
@@ -147,6 +160,11 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const isOutOfRadius =
     calculation?.status === 'out_of_radius' ||
     (calculation?.status === 'ok' && calculation.outOfRadius);
+
+  const orderGroup =
+    orderGroupId === null
+      ? null
+      : (groups.find((group) => group.id === orderGroupId) ?? null);
 
   function clearFieldError(field: PickupGroupField) {
     setErrors((current) => {
@@ -214,6 +232,8 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       return;
     }
 
+    setOrderGroupId(null);
+    setOrderNotice(null);
     setEditingId(group.id);
     setDraft({
       customerId: group.customerId,
@@ -240,6 +260,68 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       customers.find((customer) => customer.id === group.customerId)?.name ??
       'Pelanggan tidak diketahui'
     );
+  }
+
+  function openOrderForm(group: PickupGroup) {
+    if (!group.id) {
+      return;
+    }
+
+    setOrderGroupId(group.id);
+    setOrderFormKey((current) => current + 1);
+    setOrderNotice(null);
+    setSubmitError(null);
+    setNotice(null);
+  }
+
+  function closeOrderForm() {
+    setOrderGroupId(null);
+    setOrderNotice(null);
+  }
+
+  async function handleCreateOrder(values: OrderIntakeDraft) {
+    if (!orderGroup?.id) {
+      throw new Error('Grup pickup tidak ditemukan.');
+    }
+
+    const service = services.find(
+      (item) => item.id === values.serviceId,
+    );
+
+    if (!service) {
+      throw new Error('Layanan yang dipilih tidak ditemukan.');
+    }
+
+    const client = getSupabaseClient();
+    const created = await createOrder(client, {
+      pickupGroupId: orderGroup.id,
+      serviceName: service.name,
+      servicePrice: service.price,
+      material: values.material,
+      brandModel: values.brandModel,
+      looseSole: values.looseSole,
+      initialCondition: values.initialCondition,
+      shoeValue: values.shoeValue,
+      riskApproved: values.riskApproved,
+      notes: values.notes,
+      estimatedCompletionDate: values.estimatedCompletionDate,
+    });
+
+    const billing = await recalculatePickupGroupOngkir(
+      client,
+      orderGroup.id,
+      settings.freeShippingMin,
+    );
+
+    setGroups((current) =>
+      current.map((item) =>
+        item.id === orderGroup.id ? { ...item, ongkir: billing.ongkir } : item,
+      ),
+    );
+    setOrderNotice(
+      `Order ${created.id ?? ''} ditambahkan ke Grup pickup.`,
+    );
+    setOrderFormKey((current) => current + 1);
   }
 
   async function handleSubmit(event: { preventDefault: () => void }) {
@@ -294,13 +376,16 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     let distanceKm: number;
     let ongkir: number;
+    let normalOngkir: number;
 
     if (addressUnchanged && existing) {
       distanceKm = existing.distanceKm;
       ongkir = existing.ongkir;
+      normalOngkir = existing.normalOngkir;
     } else if (calculation && calculation.status === 'ok') {
       distanceKm = calculation.roundedKm;
       ongkir = calculation.ongkir;
+      normalOngkir = calculation.ongkir;
     } else {
       setSubmitError(
         'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
@@ -319,6 +404,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       longitude: draft.longitude as number,
       distanceKm,
       ongkir,
+      normalOngkir,
       pickupDate: draft.pickupDate,
       pickupTime: trimmedTime ? trimmedTime : null,
       radiusOverride: addressUnchanged && existing ? existing.radiusOverride : useRadiusOverride,
@@ -336,18 +422,31 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     try {
       const client = getSupabaseClient();
+      const saved = editingId
+        ? await updatePickupGroup(client, editingId, payload)
+        : await createPickupGroup(client, payload);
+      let savedGroup = saved;
+
+      if (saved.id) {
+        const billing = await recalculatePickupGroupOngkir(
+          client,
+          saved.id,
+          settings.freeShippingMin,
+        );
+        savedGroup = { ...saved, ongkir: billing.ongkir };
+      }
 
       if (editingId) {
-        const saved = await updatePickupGroup(client, editingId, payload);
         setGroups((current) =>
           sortGroups(
-            current.map((item) => (item.id === saved.id ? saved : item)),
+            current.map((item) =>
+              item.id === savedGroup.id ? savedGroup : item,
+            ),
           ),
         );
         setNotice('Grup pickup tersimpan.');
       } else {
-        const saved = await createPickupGroup(client, payload);
-        setGroups((current) => sortGroups([...current, saved]));
+        setGroups((current) => sortGroups([...current, savedGroup]));
         setNotice('Grup pickup ditambahkan.');
       }
 
@@ -429,7 +528,9 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
                   <p className="item-row__description">{group.address}</p>
                   <p className="item-row__meta">
                     Jarak {group.distanceKm} km · Ongkir{' '}
-                    {formatRupiah(group.ongkir)}
+                    {group.ongkir === 0
+                      ? 'Gratis ongkir'
+                      : formatRupiah(group.ongkir)}
                   </p>
                   {group.radiusOverride && group.overrideNote ? (
                     <p className="item-row__description">
@@ -438,6 +539,14 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
                   ) : null}
                 </div>
                 <div className="item-row__actions">
+                  <button
+                    type="button"
+                    className="button button--primary button--small"
+                    onClick={() => openOrderForm(group)}
+                    disabled={saving || !group.id}
+                  >
+                    Tambah Order
+                  </button>
                   <button
                     type="button"
                     className="button button--ghost button--small"
@@ -453,6 +562,40 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
         )}
       </section>
 
+      {orderGroup ? (
+        <section className="settings-card">
+          <div className="settings-card__header">
+            <h2>Tambah Order di Grup pickup</h2>
+            <p>
+              {customerLabel(orderGroup)} ·{' '}
+              {formatPickupSchedule(
+                orderGroup.pickupDate,
+                orderGroup.pickupTime,
+              )}
+            </p>
+            <p>
+              Pilih Layanan dan isi intake. Setiap Order baru berstatus Baru dan
+              harga Layanan disimpan sebagai snapshot. Tambahkan satu atau lebih
+              Order ke grup ini.
+            </p>
+          </div>
+
+          {orderNotice ? (
+            <p className="form-notice" role="status">
+              {orderNotice}
+            </p>
+          ) : null}
+
+          <OrderForm
+            key={orderFormKey}
+            settings={settings}
+            services={services}
+            submitLabel="Tambah Order"
+            onSubmit={handleCreateOrder}
+            onCancel={closeOrderForm}
+          />
+        </section>
+      ) : (
       <section className="settings-card">
         <div className="settings-card__header">
           <h2>{editingId ? 'Ubah Grup pickup' : 'Buat Grup pickup'}</h2>
@@ -701,6 +844,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
           </div>
         </form>
       </section>
+      )}
     </div>
   );
 }

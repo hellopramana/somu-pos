@@ -6,6 +6,7 @@ import { NAV_ITEMS, type NavItem, type PageId } from '../lib/navigation';
 import { BrandLogo } from './BrandLogo';
 import { BrandSettingsForm } from './BrandSettingsForm';
 import { CustomerManager } from './CustomerManager';
+import { OrderManager } from './OrderManager';
 import { PickupGroupManager } from './PickupGroupManager';
 import { ServiceManager } from './ServiceManager';
 import { WaTemplateManager } from './WaTemplateManager';
@@ -186,6 +187,8 @@ export function AppShell({
             <CustomerManager />
           ) : activePage === 'antar-jemput' ? (
             <PickupGroupManager settings={settings} />
+          ) : activePage === 'order' ? (
+            <OrderManager settings={settings} />
           ) : (
             <section className="placeholder-card">
               <h2>{activeItem.label}</h2>

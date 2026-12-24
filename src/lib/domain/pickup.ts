@@ -155,6 +155,7 @@ export interface PickupGroup extends PickupGroupInput {
   customerName?: string;
   distanceKm: number;
   ongkir: number;
+  normalOngkir: number;
   createdAt?: string;
   updatedAt?: string;
 }

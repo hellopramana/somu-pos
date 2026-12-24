@@ -16,6 +16,7 @@ interface PickupGroupRow {
   longitude: number | string;
   distance_km: number | string;
   ongkir: number | string;
+  normal_ongkir: number | string | null;
   pickup_date: string;
   pickup_time: string | null;
   radius_override: boolean;
@@ -49,6 +50,7 @@ function fromRow(row: PickupGroupRow): PickupGroup {
     longitude: Number(row.longitude),
     distanceKm: Number(row.distance_km),
     ongkir: Number(row.ongkir),
+    normalOngkir: Number(row.normal_ongkir ?? row.ongkir),
     pickupDate: String(row.pickup_date).slice(0, 10),
     pickupTime: row.pickup_time
       ? String(row.pickup_time).slice(0, 5)
@@ -68,6 +70,7 @@ function toPayload(group: PickupGroup) {
     longitude: group.longitude,
     distance_km: group.distanceKm,
     ongkir: group.ongkir,
+    normal_ongkir: group.normalOngkir,
     pickup_date: group.pickupDate,
     pickup_time: group.pickupTime || null,
     radius_override: group.radiusOverride,
@@ -100,6 +103,10 @@ function assertValid(group: PickupGroup) {
 
   if (!Number.isInteger(group.ongkir) || group.ongkir < 0) {
     throw new Error('Ongkir harus berupa angka bulat rupiah.');
+  }
+
+  if (!Number.isInteger(group.normalOngkir) || group.normalOngkir < 0) {
+    throw new Error('Ongkir normal harus berupa angka bulat rupiah.');
   }
 }
 
