@@ -53,7 +53,7 @@ Jaminan Cuci ulang gratis bila keluhan disampaikan dalam 2 x 24 jam setelah sepa
 _Avoid_: Garansi, warranty, re-clean
 
 **Cuci ulang**:
-Pengerjaan ulang gratis atas Order di dalam masa Garansi cuci ulang; Order `Selesai` kembali ke `Diproses` dengan penanda Cuci ulang.
+Pengerjaan ulang gratis atas Order di dalam masa Garansi cuci ulang, ditandai dengan penanda Cuci ulang manual pada Order.
 _Avoid_: Re-clean
 
 **Omset**:

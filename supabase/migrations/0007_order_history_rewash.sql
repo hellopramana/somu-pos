@@ -78,14 +78,8 @@ create policy "Staf aktif boleh membaca riwayat Order"
   to authenticated
   using (public.is_active_staff());
 
-create policy "Staf aktif boleh menambah riwayat Order"
-  on public.order_history
-  for insert
-  to authenticated
-  with check (public.is_active_staff() and actor_id = auth.uid());
-
 revoke all on public.order_history from anon;
-grant select, insert on public.order_history to authenticated;
+grant select on public.order_history to authenticated;
 
 create or replace function public.guard_order_status_rewash_changes()
 returns trigger

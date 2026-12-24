@@ -289,30 +289,38 @@ describe('migration riwayat Order, Cuci ulang, dan Garansi', () => {
     expect(await currentOrder()).toEqual({ status: 'Baru', rewash: false });
   });
 
-  it('staf aktif boleh membaca dan menambah riwayat; staf non-aktif ditolak', async () => {
-    const inserted = await asRole<{ id: string; actor_id: string }>(
+  it('riwayat hanya bisa dibaca staf aktif dan ditulis lewat fungsi perubahan; staf non-aktif ditolak', async () => {
+    await expectRejection(
       'authenticated',
       ACTIVE_USER_ID,
       `insert into public.order_history (order_id, change_type, from_status, to_status, note)
-       values ($1, 'status', 'Baru', 'Diproses', 'Ditambah manual oleh staf')
-       returning id, actor_id`,
+       values ($1, 'status', 'Baru', 'Diproses', 'Ditulis langsung')`,
       [BASELINE_ORDER_ID],
     );
-    expect(inserted[0]?.actor_id).toBe(ACTIVE_USER_ID);
 
-    const readBack = await asRole<{ note: string }>(
+    const seeded = await db.query<{ id: string }>(
+      `insert into public.order_history (
+        order_id, change_type, from_status, to_status, note, actor_id, actor_name
+      ) values ($1, 'status', 'Baru', 'Diproses', 'Ditulis sistem', $2, 'Pemilik Aktif')
+      returning id`,
+      [BASELINE_ORDER_ID, ACTIVE_USER_ID],
+    );
+    const historyId = seeded.rows[0]?.id ?? '';
+
+    const readBack = await asRole<{ note: string; actor_id: string }>(
       'authenticated',
       ACTIVE_USER_ID,
-      `select note from public.order_history where id = $1`,
-      [inserted[0]?.id],
+      `select note, actor_id from public.order_history where id = $1`,
+      [historyId],
     );
-    expect(readBack[0]?.note).toBe('Ditambah manual oleh staf');
+    expect(readBack[0]?.note).toBe('Ditulis sistem');
+    expect(readBack[0]?.actor_id).toBe(ACTIVE_USER_ID);
 
     const updated = await asRole(
       'authenticated',
       ACTIVE_USER_ID,
       `update public.order_history set note = 'Diubah' where id = $1 returning id`,
-      [inserted[0]?.id],
+      [historyId],
     );
     expect(updated).toHaveLength(0);
 
@@ -320,18 +328,18 @@ describe('migration riwayat Order, Cuci ulang, dan Garansi', () => {
       'authenticated',
       ACTIVE_USER_ID,
       `delete from public.order_history where id = $1 returning id`,
-      [inserted[0]?.id],
+      [historyId],
     );
     expect(deleted).toHaveLength(0);
 
     const stillThere = await db.query<{ note: string }>(
       `select note from public.order_history where id = $1`,
-      [inserted[0]?.id],
+      [historyId],
     );
-    expect(stillThere.rows[0]?.note).toBe('Ditambah manual oleh staf');
+    expect(stillThere.rows[0]?.note).toBe('Ditulis sistem');
 
     await db.query(`delete from public.order_history where id = $1`, [
-      inserted[0]?.id,
+      historyId,
     ]);
 
     for (const userId of [INACTIVE_USER_ID, NO_STAFF_USER_ID]) {
