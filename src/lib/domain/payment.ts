@@ -87,10 +87,6 @@ export function formatPaymentDate(dateString: string): string {
   );
 }
 
-export function paymentKindLabel(kind: PaymentKind): string {
-  return kind === 'refund' ? 'Refund' : 'Pembayaran';
-}
-
 export function signedPaymentAmount(
   kind: PaymentKind,
   nominal: number,
@@ -180,11 +176,11 @@ export function derivePaymentStatus(input: {
     return 'Refund';
   }
 
-  if (input.totalBersih === 0) {
+  if (input.totalBersih <= 0) {
     return 'Belum Dibayar';
   }
 
-  if (input.totalBersih < input.totalTagihan) {
+  if (input.totalBersih > 0 && input.totalBersih < input.totalTagihan) {
     return 'DP';
   }
 

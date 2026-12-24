@@ -52,6 +52,10 @@ _Avoid_: Status bayar, payment state
 Satu transaksi uang masuk dari Pelanggan untuk sebuah Grup pickup, dengan nominal dan tanggal.
 _Avoid_: Cicilan, installment, payment
 
+**Refund**:
+Pengembalian dana ke Pelanggan untuk sebuah Grup pickup, dicatat sebagai Pembayaran bernilai negatif.
+_Avoid_: Cashback
+
 **Garansi cuci ulang**:
 Jaminan Cuci ulang gratis bila keluhan disampaikan dalam 2 x 24 jam setelah sepatu diterima pelanggan.
 _Avoid_: Garansi, warranty, re-clean

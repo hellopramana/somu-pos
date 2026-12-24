@@ -269,6 +269,14 @@ describe('derivasi Status pembayaran dari ledger', () => {
         hasRefund: false,
       }),
     ).toBe('Belum Dibayar');
+
+    expect(
+      derivePaymentStatus({
+        totalTagihan: 100000,
+        totalBersih: -1000,
+        hasRefund: false,
+      }),
+    ).toBe('Belum Dibayar');
   });
 });
 
