@@ -1,38 +1,33 @@
 # Context
 
-Repo: Somu POS — aplikasi web white-label untuk bisnis cuci sepatu (Astro static + React islands + Radix UI + TypeScript + Supabase, deploy Netlify; satu deployment per Brand). Ticket #2–#11 sudah terimplementasi: login, `staff`, `brand_settings` + Setup Brand gate, Pengaturan, Pelanggan, Antar-Jemput, Order (+ riwayat/Cuci ulang/Garansi + Foto before/after), Pembayaran & Status pembayaran, Pengeluaran & Keuangan (Omset/Laba kotor per periode). Order `Dibatalkan` tidak dihitung di total tagihan/tagihan grup. Semua dengan test Vitest + PGlite.
+Repo: Somu POS — aplikasi web white-label untuk bisnis cuci sepatu (Astro static + React islands + Radix UI + TypeScript + Supabase, deploy Netlify; satu deployment per Brand). Ticket #2–#12 sudah terimplementasi: login, `staff`, `brand_settings` + Setup Brand gate, Pengaturan (termasuk template WA), Pelanggan, Antar-Jemput, Order (+ riwayat/Cuci ulang/Garansi + Foto), Pembayaran & Status pembayaran, Keuangan (Omset/Laba kotor), Ringkasan — semua dengan test Vitest + PGlite.
 
 Baca dulu sebelum mulai:
 - `AGENTS.md`, `docs/agents/*.md`, `GLOSSARY.md`, `docs/adr/0001`–`0004`, `README.md`
-- Spec #1 dan ticket #12: `gh issue view 12 -R hellopramana/somu-pos`
+- Spec #1 dan ticket #13: `gh issue view 13 -R hellopramana/somu-pos`
 - Kode yang ada di `src/`, `supabase/`, `tests/`
 - `brand/Somu Shoecare - Profil Bisnis.md` hanya konteks bisnis; JANGAN hardcode data Somu.
 
 # Task
 
-Implementasikan **hanya ticket #12** ("11 — Ringkasan (dashboard)") sesuai acceptance criteria issue #12.
+Implementasikan **hanya ticket #13** ("12 — Pesan WhatsApp dari template") sesuai acceptance criteria issue #13.
 
 Yang harus jadi:
-- Domain TypeScript murni (diuji Vitest) untuk metrik Ringkasan per periode hari ini / minggu ini / bulan ini (pakai periode zona waktu Brand yang sudah ada di domain keuangan; default `Asia/Makassar`, minggu Senin–Minggu):
-  - **Pasang selesai** = jumlah Order yang transisi terakhirnya ke `Selesai` jatuh di dalam periode, berdasarkan Riwayat Order (`order_history`).
-  - **Omset**, **Pengeluaran**, **Laba kotor** — pakai perhitungan keuangan yang sudah ada (Omset = jumlah ledger Pembayaran termasuk refund negatif pada tanggal bayar; Laba kotor = Omset − Pengeluaran).
-  - **Order aktif** = Order berstatus `Baru` atau `Diproses`.
-  - **Siap Diambil / Diantar** = Order berstatus `Siap Diambil / Diantar`.
-  - **Order terlambat** = Estimasi selesai sebelum hari ini (tanggal lokal zona waktu Brand) dan Status order bukan `Selesai`/`Dibatalkan`.
-  - Aturan daftar: Order terbaru (mis. beberapa Order terkini) dan Order yang perlu tindakan (Order aktif / siap diambil / terlambat).
-  - Test membuktikan: batas periode zona waktu Brand, pasang selesai dari transisi terakhir ke `Selesai`, aturan Order terlambat/aktif/siap, state kosong, dan Omset/Pengeluaran/Laba kotor.
-- UI Halaman Ringkasan (mengganti placeholder navigasi Ringkasan):
-  - Pilihan periode hari ini / minggu ini / bulan ini; tampilkan angka nyata: pasang selesai, Omset, Pengeluaran, Laba kotor, Order aktif, Siap Diambil / Diantar, Order terlambat.
-  - Daftar Order terbaru dan Order perlu tindakan, dengan Status order dan info singkat; klik/tombol lihat bisa diarahkan ke informasi Order (bila navigasi antar halaman tersedia, sesuaikan dengan pola AppShell; tidak wajib jika tidak diizinkan arsitektur yang ada).
-  - Bila belum ada data, tampilkan "Belum ada data" pada metrik/daftar yang kosong.
-  - Ambil data dari Supabase (Orders, order_history, payments, expenses; boleh memakai data layer yang sudah ada); error state + tombol "Coba lagi" konsisten dengan halaman lain.
-  - Desktop-first, mobile responsive, semua teks UI bahasa Indonesia, komponen konsisten dengan halaman yang ada.
-- Pertahankan semua perilaku/test ticket #2–#11. Semua teks UI bahasa Indonesia.
+- Domain TypeScript murni (diuji Vitest):
+  - Render template pesan WA (pakai mekanisme placeholder yang sudah ada di domain template WA) dengan data Order dan/atau Grup pickup: nama Pelanggan, ID Order, Layanan, total tagihan Grup pickup, Estimasi selesai. Placeholder yang datanya tidak tersedia ditangani aman (tidak "undefined"/"NaN").
+  - Pembuatan tautan WhatsApp `https://wa.me/<nomor>?text=<pesan ter-encode>` dengan nomor Pelanggan dinormalisasi dari awalan `0` ke `62` (dan format `+62`/`62`/spasi/strip dinormalisasi ke digit 62…); validasi bila nomor tidak ada/tidak valid (tombol/link nonaktif).
+  - Test membuktikan placeholder terisi untuk data Order dan Grup pickup, data hilang aman, nomor ternormalisasi, dan pesan ter-encode benar.
+- UI:
+  - Di detail Order dan detail Grup pickup ada bagian **Pesan WhatsApp**: pilih template WA dari Pengaturan Brand (diambil dari Supabase `wa_templates`; bila belum ada template, tampilkan arahan ke halaman Pengaturan), pratinjau pesan yang sudah terisi (boleh diedit sebelum dikirim), tombol **"Salin pesan"** (clipboard, dengan konfirmasi singkat) dan tautan/tombol **"Buka WhatsApp"** (`wa.me`, tab baru).
+  - Untuk detail Order: isi placeholder dari Order terpilih + total tagihan Grup pickup + nomor WA Pelanggan. Untuk detail Grup pickup: isi placeholder dari gabungan Order di grup (ID Order/Layanan digabung, Estimasi selesai paling akhir, total tagihan grup) + nomor WA Pelanggan.
+  - Tidak memakai API WhatsApp berbayar / library pihak ketiga berbayar.
+  - Error state + tombol "Coba lagi" untuk pemuatan data mengikuti pola halaman sebelumnya; desktop-first, mobile responsive, semua teks UI bahasa Indonesia, komponen konsisten dengan halaman yang ada.
+- Pertahankan semua perilaku/test ticket #2–#12. Semua teks UI bahasa Indonesia.
 - npm scripts `check`, `test`, `build` semua hijau (jalankan sebelum selesai).
-- Commit pekerjaan ke branch `main` (jangan push). Pesan commit menjelaskan ticket #12 dan akhiri dengan baris:
+- Commit pekerjaan ke branch `main` (jangan push). Pesan commit menjelaskan ticket #13 dan akhiri dengan baris:
   `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>`
 
-Di luar scope: ticket #13 (pesan WhatsApp), kredensial/deploy produksi nyata. Jangan ubah `.sandcastle/` atau `.commandcode/`.
+Di luar scope: kredensial/deploy produksi nyata; fitur di luar daftar ticket. Jangan ubah `.sandcastle/` atau `.commandcode/`.
 
 # Done
 
