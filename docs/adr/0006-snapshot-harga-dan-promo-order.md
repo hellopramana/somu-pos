@@ -1,0 +1,3 @@
+# Snapshot harga Layanan dan Promo di Order
+
+Order menyimpan harga Layanan/Paket asli, Diskon, harga akhir, serta identitas Promo yang dipakai (nama, tipe, nilai) sebagai snapshot saat Order dibuat atau diubah. Perubahan harga Layanan, penghapusan/nonaktifnya Promo, atau perubahan aturan Promo tidak boleh mengubah Order lama. Alternatif menyimpan relasi Promo saja lalu menghitung ulang diskon ditolak karena total tagihan, Status pembayaran, dan Omset historis harus tetap stabil. Konsekuensinya total tagihan Grup pickup dan batas gratis ongkir memakai harga akhir Order (setelah Diskon), dan Promo yang sudah nonaktif tetap ditampilkan sebagai snapshot saat Order lama diubah.

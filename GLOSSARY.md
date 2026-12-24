@@ -16,6 +16,18 @@ _Avoid_: Customer, klien, pembeli
 Satu pasang sepatu yang diproses untuk satu Layanan.
 _Avoid_: Item, job, tiket
 
+**Paket**:
+Layanan khusus untuk satu pasang sepatu yang menggabungkan beberapa perawatan dengan harga dan estimasi selesai sendiri; tidak dapat digabung dengan Promo.
+_Avoid_: Bundle, combo, package
+
+**Promo**:
+Aturan diskon milik Brand dengan periode berlaku; dipilih manual saat membuat Order dan tidak dapat digabung dengan Paket; satu Promo per Order.
+_Avoid_: Voucher, kupon, kode promo
+
+**Diskon**:
+Potongan harga dari Promo pada harga Layanan sebuah Order; harga akhir Order = harga Layanan − Diskon, minimal Rp0.
+_Avoid_: Discount
+
 **Grup pickup**:
 Satu wadah transaksi untuk satu Pelanggan yang menautkan satu atau lebih Order; Ongkir ditagih sekali per Grup pickup. Grup pickup bisa bertanda antar jemput atau tanpa antar jemput.
 _Avoid_: Batch, paket
