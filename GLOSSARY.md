@@ -17,8 +17,16 @@ Satu pasang sepatu yang diproses untuk satu Layanan.
 _Avoid_: Item, job, tiket
 
 **Grup pickup**:
-Satu transaksi antar-jemput yang menautkan satu atau lebih Order; Ongkir ditagih sekali per Grup pickup.
-_Avoid_: Batch, paket, transaksi
+Satu wadah transaksi untuk satu Pelanggan yang menautkan satu atau lebih Order; Ongkir ditagih sekali per Grup pickup. Grup pickup bisa bertanda antar jemput atau tanpa antar jemput.
+_Avoid_: Batch, paket
+
+**Antar jemput**:
+Layanan pengambilan dan pengantaran sepatu dari/ke alamat Pelanggan; Grup pickup yang antar jemput memiliki alamat, jadwal jemput, dan Ongkir.
+_Avoid_: Delivery, pickup
+
+**Tanpa antar jemput**:
+Order yang sepatunya diserahkan dan diambil sendiri oleh Pelanggan di lokasi Brand; tidak memiliki alamat, jadwal jemput, maupun Ongkir.
+_Avoid_: Drop-off, self pickup
 
 **Layanan**:
 Jenis perawatan sepatu dengan harga dan estimasi selesai sendiri, misalnya Standard Clean.
@@ -29,7 +37,7 @@ Koordinat acuan Brand untuk menghitung jarak dan Ongkir.
 _Avoid_: Base, origin, lokasi toko
 
 **Ongkir**:
-Biaya antar-jemput per Grup pickup berdasarkan jarak dari Titik asal Brand, mengikuti radius dan aturan gratis ongkir milik Brand.
+Biaya antar-jemput per Grup pickup berdasarkan jarak dari Titik asal Brand, mengikuti radius dan aturan gratis ongkir milik Brand. Bernilai Rp0 untuk Grup pickup tanpa antar jemput.
 _Avoid_: Delivery fee, shipping
 
 **Estimasi selesai**:

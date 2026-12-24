@@ -1,0 +1,3 @@
+# Grup pickup menampung transaksi tanpa antar jemput
+
+Order tanpa antar jemput tetap disimpan di wadah Grup pickup internal (alamat, koordinat, dan jadwal kosong; Ongkir Rp0) agar ledger Pembayaran, Status pembayaran, dan total tagihan tetap satu jalur seperti Grup pickup biasa. Model alternatif — Order tanpa Grup pickup dengan pembayaran per Order — ditolak karena memaksa ledger Pembayaran dan laporan keuangan punya dua sumber tagihan sekaligus. Konsekuensinya `pickup_groups` mendapat penanda mode antar jemput / tanpa antar jemput, dan halaman Antar-Jemput hanya menampilkan grup antar jemput; pembayaran untuk semua Order ditampilkan di detail Order.
