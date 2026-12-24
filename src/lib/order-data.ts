@@ -3,8 +3,11 @@ import {
   DEFAULT_ORDER_STATUS,
   ORDER_STATUSES,
   calculateGroupBilling,
+  validateOrderStatusChange,
   type GroupBilling,
   type Order,
+  type OrderHistoryChangeType,
+  type OrderHistoryEntry,
   type OrderStatus,
 } from './domain/order';
 
@@ -34,6 +37,7 @@ interface OrderRow {
   notes: string | null;
   estimated_completion_date: string;
   status: string;
+  rewash?: boolean;
   created_at?: string;
   updated_at?: string;
   pickup_groups?: EmbeddedPickupGroup | EmbeddedPickupGroup[] | null;
@@ -87,6 +91,7 @@ function fromRow(row: OrderRow): Order {
     notes: row.notes ?? '',
     estimatedCompletionDate: String(row.estimated_completion_date).slice(0, 10),
     status: toOrderStatus(row.status),
+    rewash: Boolean(row.rewash),
     customerName: customerNameFromGroup(group),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -234,6 +239,119 @@ export async function updateOrder(
   }
 
   return fromRow(data as OrderRow);
+}
+
+interface OrderHistoryRow {
+  id: string | number;
+  order_id: string;
+  change_type: string;
+  from_status: string | null;
+  to_status: string | null;
+  from_rewash: boolean | null;
+  to_rewash: boolean | null;
+  note: string | null;
+  actor_id: string;
+  actor_name: string | null;
+  created_at: string;
+}
+
+function toHistoryStatus(value: string | null): OrderStatus | null {
+  if (value === null) {
+    return null;
+  }
+
+  return (ORDER_STATUSES as readonly string[]).includes(value)
+    ? (value as OrderStatus)
+    : null;
+}
+
+function historyFromRow(row: OrderHistoryRow): OrderHistoryEntry {
+  return {
+    id: String(row.id),
+    orderId: row.order_id,
+    changeType: (row.change_type === 'rewash'
+      ? 'rewash'
+      : 'status') as OrderHistoryChangeType,
+    fromStatus: toHistoryStatus(row.from_status),
+    toStatus: toHistoryStatus(row.to_status),
+    fromRewash: row.from_rewash,
+    toRewash: row.to_rewash,
+    note: row.note ?? '',
+    actorId: row.actor_id,
+    actorName: row.actor_name ?? '',
+    createdAt: row.created_at,
+  };
+}
+
+export async function fetchOrderHistory(
+  client: SupabaseClient,
+  orderId: string,
+): Promise<OrderHistoryEntry[]> {
+  const { data, error } = await client
+    .from('order_history')
+    .select(
+      'id, order_id, change_type, from_status, to_status, from_rewash, to_rewash, note, actor_id, actor_name, created_at',
+    )
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as OrderHistoryRow[]).map(historyFromRow);
+}
+
+export async function changeOrderStatus(
+  client: SupabaseClient,
+  orderId: string,
+  status: OrderStatus,
+  notes: string,
+): Promise<Order> {
+  const validation = validateOrderStatusChange({ toStatus: status, note: notes });
+
+  if (!validation.valid) {
+    throw new Error(
+      validation.errors.note ??
+        validation.errors.toStatus ??
+        'Perubahan Status order tidak valid.',
+    );
+  }
+
+  const { data, error } = await client.rpc('change_order_status', {
+    p_order_id: orderId,
+    p_status: status,
+    p_note: validation.note,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+
+  return fromRow(row as OrderRow);
+}
+
+export async function setOrderRewash(
+  client: SupabaseClient,
+  orderId: string,
+  rewash: boolean,
+  notes = '',
+): Promise<Order> {
+  const { data, error } = await client.rpc('set_order_rewash', {
+    p_order_id: orderId,
+    p_rewash: rewash,
+    p_note: notes.trim(),
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const row = Array.isArray(data) ? data[0] : data;
+
+  return fromRow(row as OrderRow);
 }
 
 interface PickupGroupBillingRow {

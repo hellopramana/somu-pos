@@ -16,6 +16,8 @@ export const MAX_ORDER_MATERIAL_LENGTH = 200;
 export const MAX_ORDER_BRAND_MODEL_LENGTH = 200;
 export const MAX_ORDER_CONDITION_LENGTH = 500;
 export const MAX_ORDER_NOTES_LENGTH = 500;
+export const MAX_ORDER_HISTORY_NOTE_LENGTH = 500;
+export const REWASH_WARRANTY_HOURS = 48;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const PREFIX_PATTERN = /^[A-Za-z0-9]+$/;
@@ -34,6 +36,7 @@ export interface Order {
   notes: string;
   estimatedCompletionDate: string;
   status: OrderStatus;
+  rewash?: boolean;
   customerName?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -317,4 +320,267 @@ export function formatOrderDate(dateString: string): string {
   return new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(
     new Date(year, month - 1, day),
   );
+}
+
+export type OrderHistoryChangeType = 'status' | 'rewash';
+
+export interface OrderHistoryEntry {
+  id?: string;
+  orderId: string;
+  changeType: OrderHistoryChangeType;
+  fromStatus: OrderStatus | null;
+  toStatus: OrderStatus | null;
+  fromRewash: boolean | null;
+  toRewash: boolean | null;
+  note: string;
+  actorId: string;
+  actorName: string;
+  createdAt: string;
+}
+
+export interface OrderHistoryActor {
+  id: string;
+  name: string;
+}
+
+export interface OrderStatusChangeRequest {
+  orderId: string;
+  fromStatus: OrderStatus;
+  toStatus: OrderStatus;
+  note?: string;
+  actor: OrderHistoryActor;
+  at?: Date | string;
+}
+
+export interface OrderRewashChangeRequest {
+  orderId: string;
+  fromRewash: boolean;
+  toRewash: boolean;
+  note?: string;
+  actor: OrderHistoryActor;
+  at?: Date | string;
+}
+
+export interface OrderHistoryPlan {
+  valid: boolean;
+  errors: Partial<Record<'toStatus' | 'note', string>>;
+  note: string;
+  entry: OrderHistoryEntry | null;
+}
+
+export interface OrderRewashPlan {
+  valid: boolean;
+  errors: Partial<Record<'note', string>>;
+  note: string;
+  entry: OrderHistoryEntry | null;
+}
+
+export function normalizeOrderHistoryNote(note: string | null | undefined): string {
+  return (note ?? '').trim();
+}
+
+export function validateOrderStatusChange(input: {
+  toStatus: string;
+  note?: string | null;
+}): {
+  valid: boolean;
+  errors: Partial<Record<'toStatus' | 'note', string>>;
+  note: string;
+} {
+  const errors: Partial<Record<'toStatus' | 'note', string>> = {};
+  const note = normalizeOrderHistoryNote(input.note);
+
+  if (!(ORDER_STATUSES as readonly string[]).includes(input.toStatus)) {
+    errors.toStatus = 'Status order tidak valid.';
+  }
+
+  if (note.length > MAX_ORDER_HISTORY_NOTE_LENGTH) {
+    errors.note = `Catatan maksimal ${MAX_ORDER_HISTORY_NOTE_LENGTH} karakter.`;
+  } else if (input.toStatus === 'Dibatalkan' && !note) {
+    errors.note = 'Status Dibatalkan wajib disertai catatan alasan.';
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+    note,
+  };
+}
+
+function normalizeHistoryTimestamp(at: Date | string | undefined): string {
+  const date = at === undefined ? new Date() : at instanceof Date ? at : new Date(at);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Waktu perubahan Order tidak valid.');
+  }
+
+  return date.toISOString();
+}
+
+export function planOrderStatusChange(
+  request: OrderStatusChangeRequest,
+): OrderHistoryPlan {
+  const validation = validateOrderStatusChange({
+    toStatus: request.toStatus,
+    note: request.note,
+  });
+
+  if (!validation.valid) {
+    return {
+      valid: false,
+      errors: validation.errors,
+      note: validation.note,
+      entry: null,
+    };
+  }
+
+  return {
+    valid: true,
+    errors: {},
+    note: validation.note,
+    entry: {
+      orderId: request.orderId,
+      changeType: 'status',
+      fromStatus: request.fromStatus,
+      toStatus: request.toStatus,
+      fromRewash: null,
+      toRewash: null,
+      note: validation.note,
+      actorId: request.actor.id,
+      actorName: request.actor.name,
+      createdAt: normalizeHistoryTimestamp(request.at),
+    },
+  };
+}
+
+export function planOrderRewashChange(
+  request: OrderRewashChangeRequest,
+): OrderRewashPlan {
+  const errors: Partial<Record<'note', string>> = {};
+  const note = normalizeOrderHistoryNote(request.note);
+
+  if (note.length > MAX_ORDER_HISTORY_NOTE_LENGTH) {
+    errors.note = `Catatan maksimal ${MAX_ORDER_HISTORY_NOTE_LENGTH} karakter.`;
+  }
+
+  const valid = Object.keys(errors).length === 0;
+
+  if (!valid) {
+    return { valid: false, errors, note, entry: null };
+  }
+
+  return {
+    valid: true,
+    errors: {},
+    note,
+    entry: {
+      orderId: request.orderId,
+      changeType: 'rewash',
+      fromStatus: null,
+      toStatus: null,
+      fromRewash: request.fromRewash,
+      toRewash: request.toRewash,
+      note,
+      actorId: request.actor.id,
+      actorName: request.actor.name,
+      createdAt: normalizeHistoryTimestamp(request.at),
+    },
+  };
+}
+
+export function sortOrderHistoryNewestFirst<T extends Pick<OrderHistoryEntry, 'createdAt'>>(
+  entries: T[],
+): T[] {
+  return [...entries].sort(
+    (a, b) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+}
+
+export function lastCompletedAt(
+  history: Pick<OrderHistoryEntry, 'changeType' | 'toStatus' | 'createdAt'>[],
+): string | null {
+  let latestTime: number | null = null;
+
+  for (const entry of history) {
+    if (entry.changeType !== 'status' || entry.toStatus !== 'Selesai') {
+      continue;
+    }
+
+    const time = new Date(entry.createdAt).getTime();
+
+    if (
+      Number.isNaN(time) ||
+      (latestTime !== null && time <= latestTime)
+    ) {
+      continue;
+    }
+
+    latestTime = time;
+  }
+
+  return latestTime === null ? null : new Date(latestTime).toISOString();
+}
+
+export function calculateRewashWarrantyDeadline(
+  completedAt: Date | string,
+): Date {
+  const date =
+    completedAt instanceof Date ? new Date(completedAt.getTime()) : new Date(completedAt);
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Waktu selesai Order tidak valid.');
+  }
+
+  return new Date(
+    date.getTime() + REWASH_WARRANTY_HOURS * 60 * 60 * 1000,
+  );
+}
+
+export function isWithinRewashWarranty(
+  completedAt: Date | string,
+  now: Date = new Date(),
+): boolean {
+  return now.getTime() <= calculateRewashWarrantyDeadline(completedAt).getTime();
+}
+
+export function formatDateTimeInTimeZone(
+  value: Date | string,
+  timezone: string,
+): string {
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: timezone,
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('id-ID', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  }
+}
+
+export function formatRewashWarrantyDeadline(
+  completedAt: Date | string,
+  timezone: string,
+): string {
+  return formatDateTimeInTimeZone(
+    calculateRewashWarrantyDeadline(completedAt),
+    timezone,
+  );
+}
+
+export function formatOrderHistoryTime(
+  createdAt: Date | string,
+  timezone: string,
+): string {
+  return formatDateTimeInTimeZone(createdAt, timezone);
 }

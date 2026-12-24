@@ -5,8 +5,14 @@ import {
   ORDER_STATUSES,
   filterOrders,
   formatOrderDate,
+  formatOrderHistoryTime,
+  formatRewashWarrantyDeadline,
+  lastCompletedAt,
+  sortOrderHistoryNewestFirst,
+  validateOrderStatusChange,
   type GroupBilling,
   type Order,
+  type OrderHistoryEntry,
   type OrderIntakeDraft,
   type OrderStatus,
 } from '../lib/domain/order';
@@ -21,8 +27,11 @@ import {
   isNetworkError,
 } from '../lib/domain/sync';
 import {
+  changeOrderStatus,
+  fetchOrderHistory,
   fetchOrders,
   recalculatePickupGroupOngkir,
+  setOrderRewash,
   updateOrder,
 } from '../lib/order-data';
 import { fetchPickupGroups } from '../lib/pickup-data';
@@ -76,6 +85,16 @@ export function OrderManager({ settings }: OrderManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [history, setHistory] = useState<OrderHistoryEntry[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [statusDraft, setStatusDraft] = useState<OrderStatus>('Baru');
+  const [statusNote, setStatusNote] = useState('');
+  const [statusErrors, setStatusErrors] = useState<
+    Partial<Record<'toStatus' | 'note', string>>
+  >({});
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [rewashSaving, setRewashSaving] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -103,6 +122,35 @@ export function OrderManager({ settings }: OrderManagerProps) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  const loadHistory = useCallback(async (orderId: string) => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+
+    try {
+      const client = getSupabaseClient();
+      const entries = await fetchOrderHistory(client, orderId);
+      setHistory(sortOrderHistoryNewestFirst(entries));
+    } catch (error) {
+      setHistory([]);
+      setHistoryError(
+        errorMessage(error, 'Riwayat Order gagal dimuat. Coba lagi.'),
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setHistory([]);
+      setHistoryError(null);
+      setHistoryLoading(false);
+      return;
+    }
+
+    void loadHistory(selectedId);
+  }, [selectedId, loadHistory]);
 
   const groupById = useMemo(
     () => new Map(groups.map((group) => [group.id ?? '', group])),
@@ -186,6 +234,24 @@ export function OrderManager({ settings }: OrderManagerProps) {
     setEditingId(null);
     setNotice(null);
     setActionError(null);
+    setStatusDraft(order.status);
+    setStatusNote('');
+    setStatusErrors({});
+  }
+
+  function applyUpdatedOrder(updated: Order) {
+    setOrders((current) =>
+      current.map((item) =>
+        item.id === updated.id
+          ? {
+              ...item,
+              status: updated.status,
+              rewash: updated.rewash,
+              updatedAt: updated.updatedAt,
+            }
+          : item,
+      ),
+    );
   }
 
   function startEdit() {
@@ -245,6 +311,74 @@ export function OrderManager({ settings }: OrderManagerProps) {
     setNotice('Order diperbarui.');
   }
 
+  async function handleStatusSubmit(event: { preventDefault: () => void }) {
+    event.preventDefault();
+
+    if (!selectedOrder?.id) {
+      return;
+    }
+
+    const validation = validateOrderStatusChange({
+      toStatus: statusDraft,
+      note: statusNote,
+    });
+    setStatusErrors(validation.errors);
+
+    if (!validation.valid) {
+      return;
+    }
+
+    setStatusSaving(true);
+    setActionError(null);
+    setNotice(null);
+
+    try {
+      const client = getSupabaseClient();
+      const updated = await changeOrderStatus(
+        client,
+        selectedOrder.id,
+        statusDraft,
+        validation.note,
+      );
+      applyUpdatedOrder(updated);
+      setStatusNote('');
+      setNotice('Status order diperbarui.');
+      await loadHistory(selectedOrder.id);
+    } catch (error) {
+      setActionError(errorMessage(error, 'Status order gagal diubah. Coba lagi.'));
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
+  async function handleRewashToggle(checked: boolean) {
+    if (!selectedOrder?.id || rewashSaving) {
+      return;
+    }
+
+    setRewashSaving(true);
+    setActionError(null);
+    setNotice(null);
+
+    try {
+      const client = getSupabaseClient();
+      const updated = await setOrderRewash(client, selectedOrder.id, checked);
+      applyUpdatedOrder(updated);
+      setNotice(
+        checked
+          ? 'Order ditandai sebagai Cuci ulang.'
+          : 'Penanda Cuci ulang dilepas.',
+      );
+      await loadHistory(selectedOrder.id);
+    } catch (error) {
+      setActionError(
+        errorMessage(error, 'Penanda Cuci ulang gagal diubah. Coba lagi.'),
+      );
+    } finally {
+      setRewashSaving(false);
+    }
+  }
+
   function groupLabel(order: Order): string {
     const group = groupById.get(order.pickupGroupId);
 
@@ -260,6 +394,18 @@ export function OrderManager({ settings }: OrderManagerProps) {
   const selectedBilling = selectedOrder
     ? (billingByGroup.get(selectedOrder.pickupGroupId) ?? null)
     : null;
+  const lastCompleted = useMemo(() => lastCompletedAt(history), [history]);
+  const warrantyDeadlineLabel = lastCompleted
+    ? formatRewashWarrantyDeadline(lastCompleted, settings.timezone)
+    : null;
+
+  function historyChangeLabel(entry: OrderHistoryEntry): string {
+    if (entry.changeType === 'rewash') {
+      return entry.toRewash ? 'Cuci ulang: ditandai' : 'Cuci ulang: dilepas';
+    }
+
+    return `Status order: ${entry.fromStatus ?? '-'} → ${entry.toStatus ?? '-'}`;
+  }
 
   return (
     <div className="order-layout">
@@ -358,6 +504,11 @@ export function OrderManager({ settings }: OrderManagerProps) {
                       >
                         {order.status}
                       </span>
+                      {order.rewash ? (
+                        <span className="item-row__badge order-rewash-badge">
+                          Cuci ulang
+                        </span>
+                      ) : null}
                     </div>
                     <p className="item-row__meta">
                       Pelanggan: {order.customerName || 'Pelanggan tidak diketahui'}
@@ -435,6 +586,11 @@ export function OrderManager({ settings }: OrderManagerProps) {
                 >
                   {selectedOrder.status}
                 </span>
+                {selectedOrder.rewash ? (
+                  <span className="item-row__badge order-rewash-badge">
+                    Cuci ulang
+                  </span>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -522,18 +678,185 @@ export function OrderManager({ settings }: OrderManagerProps) {
             </dl>
 
             <section className="customer-history">
-              <h3>Foto Order</h3>
-              <p className="manager-empty">
-                Area foto before/after masih placeholder dan akan tersedia pada
-                tiket berikutnya.
-              </p>
+              <h3>Ubah Status order</h3>
+              <form
+                className="manager-form order-status-form"
+                onSubmit={handleStatusSubmit}
+                noValidate
+              >
+                <div className="form-grid">
+                  <div className="field">
+                    <Label.Root
+                      className="field__label"
+                      htmlFor="order-new-status"
+                    >
+                      Status order
+                    </Label.Root>
+                    <select
+                      id="order-new-status"
+                      className="field__input"
+                      value={statusDraft}
+                      onChange={(event) => {
+                        setStatusDraft(event.target.value as OrderStatus);
+                        setStatusErrors((current) => ({
+                          ...current,
+                          toStatus: undefined,
+                        }));
+                      }}
+                      disabled={statusSaving}
+                    >
+                      {ORDER_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                    {statusErrors.toStatus ? (
+                      <p className="field__error" role="alert">
+                        {statusErrors.toStatus}
+                      </p>
+                    ) : null}
+                    <p className="form-hint">
+                      Semua Status order bisa dipilih dari status saat ini.
+                    </p>
+                  </div>
+
+                  <div className="field">
+                    <Label.Root
+                      className="field__label"
+                      htmlFor="order-status-note"
+                    >
+                      Catatan
+                    </Label.Root>
+                    <textarea
+                      id="order-status-note"
+                      className="field__textarea"
+                      rows={2}
+                      value={statusNote}
+                      placeholder="Wajib diisi bila memilih Dibatalkan."
+                      onChange={(event) => {
+                        setStatusNote(event.target.value);
+                        setStatusErrors((current) => ({
+                          ...current,
+                          note: undefined,
+                        }));
+                      }}
+                      disabled={statusSaving}
+                    />
+                    {statusErrors.note ? (
+                      <p className="field__error" role="alert">
+                        {statusErrors.note}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="manager-form__actions">
+                  <button
+                    type="submit"
+                    className="button button--primary button--small"
+                    disabled={statusSaving}
+                  >
+                    {statusSaving ? 'Menyimpan...' : 'Simpan Status order'}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="customer-history">
+              <h3>Cuci ulang</h3>
+              <label className="checkbox-field" htmlFor="order-rewash">
+                <input
+                  id="order-rewash"
+                  type="checkbox"
+                  checked={Boolean(selectedOrder.rewash)}
+                  onChange={(event) =>
+                    void handleRewashToggle(event.target.checked)
+                  }
+                  disabled={rewashSaving}
+                />
+                <span>
+                  <span className="checkbox-field__title">
+                    Tandai Order sebagai Cuci ulang
+                  </span>
+                  <span className="checkbox-field__hint">
+                    Centang atau lepas penanda Cuci ulang. Setiap perubahan
+                    tercatat di Riwayat Order.
+                  </span>
+                </span>
+              </label>
+              {warrantyDeadlineLabel ? (
+                <p className="order-warranty-info">
+                  Garansi cuci ulang sampai {warrantyDeadlineLabel}
+                </p>
+              ) : null}
             </section>
 
             <section className="customer-history">
               <h3>Riwayat Order</h3>
+              {historyError ? (
+                <div className="form-error manager-error" role="alert">
+                  <p>{historyError}</p>
+                  <button
+                    type="button"
+                    className="button button--ghost button--small"
+                    onClick={() =>
+                      selectedOrder.id ? void loadHistory(selectedOrder.id) : undefined
+                    }
+                    disabled={historyLoading}
+                  >
+                    Coba lagi
+                  </button>
+                </div>
+              ) : historyLoading ? (
+                <p className="form-hint" role="status">
+                  Memuat Riwayat Order...
+                </p>
+              ) : history.length === 0 ? (
+                <p className="manager-empty">
+                  Belum ada perubahan Status order atau Cuci ulang untuk Order
+                  ini.
+                </p>
+              ) : (
+                <ol className="order-history-list">
+                  {history.map((entry, index) => (
+                    <li
+                      key={entry.id ?? `${entry.createdAt}-${index}`}
+                      className="order-history-item"
+                    >
+                      <div className="order-history-item__header">
+                        <span className="order-history-item__change">
+                          {historyChangeLabel(entry)}
+                        </span>
+                        {index === 0 ? (
+                          <span className="item-row__badge order-history-badge">
+                            Terbaru
+                          </span>
+                        ) : null}
+                      </div>
+                      {entry.note ? (
+                        <p className="order-history-item__note">
+                          Catatan: {entry.note}
+                        </p>
+                      ) : null}
+                      <p className="order-history-item__meta">
+                        Oleh {entry.actorName || 'Staf'} ·{' '}
+                        {formatOrderHistoryTime(
+                          entry.createdAt,
+                          settings.timezone,
+                        )}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+
+            <section className="customer-history">
+              <h3>Foto Order</h3>
               <p className="manager-empty">
-                Riwayat perubahan Status order masih placeholder dan akan
-                tersedia pada tiket berikutnya.
+                Area foto before/after masih placeholder dan akan tersedia pada
+                tiket berikutnya.
               </p>
             </section>
           </>

@@ -1290,6 +1290,85 @@ button {
   font-size: 0.8rem;
 }
 
+.order-rewash-badge {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
+.order-status-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.order-warranty-info {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: var(--color-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.order-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.order-history-item {
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.order-history-item:first-child {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.order-history-item__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.order-history-item__change {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.order-history-badge {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.order-history-item__note {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.order-history-item__meta {
+  margin: 6px 0 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 768px) {
+  .order-status-form .form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .order-form .field__error {
   margin-top: 2px;
 }

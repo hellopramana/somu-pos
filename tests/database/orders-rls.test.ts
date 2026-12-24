@@ -478,7 +478,7 @@ describe('migration Order + RLS + pembuat ID Order', () => {
       'authenticated',
       ACTIVE_USER_ID,
       `update public.orders
-       set notes = 'Catatan diperbarui', status = 'Diproses',
+       set notes = 'Catatan diperbarui',
            estimated_completion_date = '2027-01-02'
        where id = 'ACTIVE-ORDER-2'
        returning notes, status, estimated_completion_date::text as estimated_completion_date`,
@@ -486,9 +486,16 @@ describe('migration Order + RLS + pembuat ID Order', () => {
     );
     expect(updated[0]).toEqual({
       notes: 'Catatan diperbarui',
-      status: 'Diproses',
+      status: 'Baru',
       estimated_completion_date: '2027-01-02',
     });
+
+    const statusChanged = await asRole<{ status: string }>(
+      'authenticated',
+      ACTIVE_USER_ID,
+      `select status from public.change_order_status('ACTIVE-ORDER-2', 'Diproses', '')`,
+    );
+    expect(statusChanged[0]?.status).toBe('Diproses');
 
     const deleted = await asRole(
       'authenticated',
