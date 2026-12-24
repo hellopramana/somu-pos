@@ -1,0 +1,338 @@
+import { describe, expect, it } from 'vitest';
+import type { Customer } from '../../src/lib/domain/customer';
+import type { OrderIntakeDraft, OrderIntakeRules } from '../../src/lib/domain/order';
+import type { PickupGroupDraft } from '../../src/lib/domain/pickup';
+import {
+  buildNewOrderPayload,
+  defaultAddressForCustomer,
+  defaultPickupDate,
+  fillPickupAddressWithDefault,
+  normalizeNewCustomer,
+  validateNewOrder,
+} from '../../src/lib/domain/new-order';
+
+const CUSTOMER: Customer = {
+  id: 'customer-1',
+  name: '  Budi Santoso  ',
+  waNumber: ' 081234567890 ',
+  defaultAddress: '  Jalan Contoh No. 1  ',
+};
+
+const PICKUP: PickupGroupDraft = {
+  customerId: 'customer-1',
+  address: 'Jalan Contoh No. 1',
+  latitude: -8.72,
+  longitude: 115.17,
+  pickupDate: '2026-12-25',
+  pickupTime: '09:30',
+  radiusOverride: false,
+  overrideNote: '',
+};
+
+const INTAKE: OrderIntakeDraft = {
+  serviceId: 'service-1',
+  material: 'Kanvas',
+  brandModel: 'Nike Air Force 1',
+  looseSole: false,
+  initialCondition: 'Noda ringan di ujung',
+  shoeValue: 500000,
+  riskApproved: true,
+  notes: 'Hati-hati bagian tumit',
+  estimatedCompletionDate: '2026-12-27',
+};
+
+const RULES: OrderIntakeRules = {
+  rejectedMaterials: ['kulit eksotis'],
+  noLooseSole: true,
+  maxShoeValue: 2000000,
+};
+
+describe('alamat default Pelanggan', () => {
+  it('mengembalikan alamat default yang sudah dirapikan', () => {
+    expect(defaultAddressForCustomer(CUSTOMER)).toBe('Jalan Contoh No. 1');
+    expect(defaultAddressForCustomer(null)).toBe('');
+    expect(defaultAddressForCustomer({ defaultAddress: '' })).toBe('');
+  });
+
+  it('mengisi alamat jemput dengan alamat default dan membersihkan pin lama', () => {
+    const result = fillPickupAddressWithDefault(
+      {
+        address: '',
+        latitude: -8.72,
+        longitude: 115.17,
+      },
+      CUSTOMER.defaultAddress,
+      { overwrite: true },
+    );
+
+    expect(result).toEqual({
+      address: 'Jalan Contoh No. 1',
+      latitude: null,
+      longitude: null,
+    });
+  });
+
+  it('tidak menimpa alamat manual bila overwrite false', () => {
+    const current = {
+      address: 'Alamat manual Pelanggan',
+      latitude: -8.7,
+      longitude: 115.2,
+    };
+
+    expect(
+      fillPickupAddressWithDefault(current, CUSTOMER.defaultAddress, {
+        overwrite: false,
+      }),
+    ).toEqual(current);
+  });
+
+  it('mempertahankan pin bila alamat default sama dengan alamat saat ini', () => {
+    const current = {
+      address: 'Jalan Contoh No. 1',
+      latitude: -8.7,
+      longitude: 115.2,
+    };
+
+    expect(
+      fillPickupAddressWithDefault(current, CUSTOMER.defaultAddress, {
+        overwrite: true,
+      }),
+    ).toEqual(current);
+  });
+
+  it('tidak mengubah apa pun bila alamat default kosong', () => {
+    const current = {
+      address: 'Alamat manual',
+      latitude: null,
+      longitude: null,
+    };
+
+    expect(
+      fillPickupAddressWithDefault(current, '', { overwrite: true }),
+    ).toEqual(current);
+  });
+});
+
+describe('tanggal jemput default', () => {
+  it('memakai tanggal hari ini di zona waktu Brand', () => {
+    const now = new Date('2026-12-24T17:30:00Z');
+
+    expect(defaultPickupDate(now, 'Asia/Makassar')).toBe('2026-12-25');
+    expect(defaultPickupDate(now, 'UTC')).toBe('2026-12-24');
+  });
+
+  it('menghitung pergantian hari mengikuti zona waktu Brand', () => {
+    const now = new Date('2026-12-24T23:59:00Z');
+
+    expect(defaultPickupDate(now, 'Asia/Makassar')).toBe('2026-12-25');
+    expect(defaultPickupDate(now, 'Asia/Jayapura')).toBe('2026-12-25');
+  });
+});
+
+describe('validasi gabungan Order Baru', () => {
+  it('menerima Pelanggan lama, alamat, dan intake yang valid', () => {
+    expect(
+      validateNewOrder({
+        customer: {
+          mode: 'existing',
+          customerId: 'customer-1',
+          newCustomer: { name: '', waNumber: '', defaultAddress: '' },
+        },
+        pickup: PICKUP,
+        intake: INTAKE,
+        orderRules: RULES,
+      }),
+    ).toEqual({
+      valid: true,
+      customerErrors: {},
+      pickupErrors: {},
+      orderErrors: {},
+    });
+  });
+
+  it('menerima Pelanggan baru yang valid tanpa menuntut id Pelanggan lama', () => {
+    expect(
+      validateNewOrder({
+        customer: {
+          mode: 'new',
+          customerId: '',
+          newCustomer: {
+            name: 'Sari Dewi',
+            waNumber: '085712345678',
+            defaultAddress: '',
+          },
+        },
+        pickup: { ...PICKUP, customerId: '' },
+        intake: INTAKE,
+        orderRules: RULES,
+      }).valid,
+    ).toBe(true);
+  });
+
+  it('menolak Pelanggan lama yang belum dipilih', () => {
+    const result = validateNewOrder({
+      customer: {
+        mode: 'existing',
+        customerId: '  ',
+        newCustomer: { name: '', waNumber: '', defaultAddress: '' },
+      },
+      pickup: PICKUP,
+      intake: INTAKE,
+      orderRules: RULES,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.customerErrors.customerId).toBeDefined();
+  });
+
+  it('menolak Pelanggan baru yang datanya tidak valid', () => {
+    const result = validateNewOrder({
+      customer: {
+        mode: 'new',
+        customerId: '',
+        newCustomer: { name: '', waNumber: '123', defaultAddress: '' },
+      },
+      pickup: PICKUP,
+      intake: INTAKE,
+      orderRules: RULES,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.customerErrors.name).toBeDefined();
+    expect(result.customerErrors.waNumber).toBeDefined();
+  });
+
+  it('menggabungkan error Pelanggan, jemput, dan Detail Order', () => {
+    const result = validateNewOrder({
+      customer: {
+        mode: 'new',
+        customerId: '',
+        newCustomer: { name: '', waNumber: '', defaultAddress: '' },
+      },
+      pickup: {
+        ...PICKUP,
+        address: '',
+        latitude: null,
+        longitude: null,
+        pickupDate: '',
+        pickupTime: '25:99',
+        radiusOverride: true,
+        overrideNote: ' ',
+      },
+      intake: {
+        ...INTAKE,
+        serviceId: '',
+        material: 'kulit eksotis',
+        looseSole: true,
+        initialCondition: '',
+        shoeValue: 3000000,
+        riskApproved: false,
+        estimatedCompletionDate: '',
+      },
+      orderRules: RULES,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.customerErrors.name).toBeDefined();
+    expect(result.pickupErrors.address).toBeDefined();
+    expect(result.pickupErrors.latitude).toBeDefined();
+    expect(result.pickupErrors.pickupDate).toBeDefined();
+    expect(result.pickupErrors.pickupTime).toBeDefined();
+    expect(result.pickupErrors.overrideNote).toBeDefined();
+    expect(result.orderErrors.serviceId).toBeDefined();
+    expect(result.orderErrors.material).toBeDefined();
+    expect(result.orderErrors.looseSole).toBeDefined();
+    expect(result.orderErrors.initialCondition).toBeDefined();
+    expect(result.orderErrors.shoeValue).toBeDefined();
+    expect(result.orderErrors.riskApproved).toBeDefined();
+    expect(result.orderErrors.estimatedCompletionDate).toBeDefined();
+  });
+});
+
+describe('penggabungan payload Order Baru', () => {
+  it('membuat payload Grup pickup dan snapshot Order dari data form', () => {
+    const payload = buildNewOrderPayload({
+      customerId: ' customer-1 ',
+      pickup: {
+        address: '  Jalan Contoh No. 1  ',
+        latitude: -8.72,
+        longitude: 115.17,
+        distanceKm: 3,
+        ongkir: 0,
+        normalOngkir: 10000,
+        pickupDate: '2026-12-25',
+        pickupTime: ' 09:30 ',
+        radiusOverride: true,
+        overrideNote: '  Pelanggan langganan  ',
+      },
+      service: { name: '  Standard Clean  ', price: 120000 },
+      intake: {
+        ...INTAKE,
+        serviceId: ' service-1 ',
+        material: '  Kanvas  ',
+        brandModel: '  Nike Air Force 1  ',
+        initialCondition: '  Noda ringan  ',
+        notes: '  Hati-hati  ',
+      },
+    });
+
+    expect(payload.group).toEqual({
+      customerId: 'customer-1',
+      address: 'Jalan Contoh No. 1',
+      latitude: -8.72,
+      longitude: 115.17,
+      distanceKm: 3,
+      ongkir: 0,
+      normalOngkir: 10000,
+      pickupDate: '2026-12-25',
+      pickupTime: '09:30',
+      radiusOverride: true,
+      overrideNote: 'Pelanggan langganan',
+    });
+
+    expect(payload.order).toEqual({
+      serviceName: 'Standard Clean',
+      servicePrice: 120000,
+      material: 'Kanvas',
+      brandModel: 'Nike Air Force 1',
+      looseSole: false,
+      initialCondition: 'Noda ringan',
+      shoeValue: 500000,
+      riskApproved: true,
+      notes: 'Hati-hati',
+      estimatedCompletionDate: '2026-12-27',
+    });
+  });
+
+  it('mengosongkan jam jemput dan catatan override bila tidak dipakai', () => {
+    const payload = buildNewOrderPayload({
+      customerId: 'customer-1',
+      pickup: {
+        address: 'Jalan Contoh No. 1',
+        latitude: -8.72,
+        longitude: 115.17,
+        distanceKm: 2,
+        ongkir: 10000,
+        normalOngkir: 10000,
+        pickupDate: '2026-12-25',
+        pickupTime: '   ',
+        radiusOverride: false,
+        overrideNote: 'Catatan lama',
+      },
+      service: { name: 'Standard Clean', price: 50000 },
+      intake: INTAKE,
+    });
+
+    expect(payload.group.pickupTime).toBeNull();
+    expect(payload.group.overrideNote).toBe('');
+  });
+
+  it('merapikan data Pelanggan baru', () => {
+    expect(normalizeNewCustomer(CUSTOMER)).toEqual({
+      id: 'customer-1',
+      name: 'Budi Santoso',
+      waNumber: '081234567890',
+      defaultAddress: 'Jalan Contoh No. 1',
+    });
+  });
+});

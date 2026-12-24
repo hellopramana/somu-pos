@@ -1739,3 +1739,58 @@ button {
     width: 100%;
   }
 }
+
+/* Order Baru */
+.section-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.section-header-row > div {
+  min-width: 0;
+}
+
+.new-order-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.new-order-layout .settings-card {
+  max-width: none;
+}
+
+.new-order-customer-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.new-order-success-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+@media (max-width: 768px) {
+  .section-header-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .section-header-row .button {
+    width: 100%;
+  }
+
+  .new-order-success-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .new-order-success-actions .button {
+    width: 100%;
+  }
+}

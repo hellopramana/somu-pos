@@ -39,6 +39,7 @@ const PERIOD_OPTIONS: { kind: SummaryPeriodKind; label: string }[] = [
 interface SummaryManagerProps {
   settings: BrandSettings;
   onOpenOrder?: (orderId: string) => void;
+  onNewOrder?: () => void;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -148,7 +149,11 @@ function OrderList({
   );
 }
 
-export function SummaryManager({ settings, onOpenOrder }: SummaryManagerProps) {
+export function SummaryManager({
+  settings,
+  onOpenOrder,
+  onNewOrder,
+}: SummaryManagerProps) {
   const timezone = settings.timezone?.trim() || DEFAULT_TIMEZONE;
   const [now, setNow] = useState(() => new Date());
   const [orders, setOrders] = useState<Order[]>([]);
@@ -210,12 +215,23 @@ export function SummaryManager({ settings, onOpenOrder }: SummaryManagerProps) {
   return (
     <div className="summary-layout">
       <section className="settings-card">
-        <div className="settings-card__header">
-          <h2>Ringkasan</h2>
-          <p>
-            Pantau Pasang selesai, Omset, Pengeluaran, Laba kotor, dan Order
-            yang perlu ditindaklanjuti pada periode terpilih.
-          </p>
+        <div className="settings-card__header section-header-row">
+          <div>
+            <h2>Ringkasan</h2>
+            <p>
+              Pantau Pasang selesai, Omset, Pengeluaran, Laba kotor, dan Order
+              yang perlu ditindaklanjuti pada periode terpilih.
+            </p>
+          </div>
+          {onNewOrder ? (
+            <button
+              type="button"
+              className="button button--primary button--small"
+              onClick={onNewOrder}
+            >
+              Order baru
+            </button>
+          ) : null}
         </div>
 
         {loadError ? (

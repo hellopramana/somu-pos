@@ -47,6 +47,7 @@ interface OrderManagerProps {
   settings: BrandSettings;
   focusOrderId?: string | null;
   onFocusHandled?: () => void;
+  onNewOrder?: () => void;
 }
 
 const SNAPSHOT_SERVICE_ID = '__snapshot__';
@@ -83,6 +84,7 @@ export function OrderManager({
   settings,
   focusOrderId = null,
   onFocusHandled,
+  onNewOrder,
 }: OrderManagerProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
@@ -467,12 +469,23 @@ export function OrderManager({
   return (
     <div className="order-layout">
       <section className="settings-card">
-        <div className="settings-card__header">
-          <h2>Daftar Order</h2>
-          <p>
-            Cari Order berdasarkan ID Order, nama Pelanggan, atau Layanan, lalu
-            saring berdasarkan Status order.
-          </p>
+        <div className="settings-card__header section-header-row">
+          <div>
+            <h2>Daftar Order</h2>
+            <p>
+              Cari Order berdasarkan ID Order, nama Pelanggan, atau Layanan,
+              lalu saring berdasarkan Status order.
+            </p>
+          </div>
+          {onNewOrder ? (
+            <button
+              type="button"
+              className="button button--primary button--small"
+              onClick={onNewOrder}
+            >
+              Order baru
+            </button>
+          ) : null}
         </div>
 
         <div className="order-filters">
@@ -532,8 +545,8 @@ export function OrderManager({
           </p>
         ) : orders.length === 0 ? (
           <p className="manager-empty">
-            Belum ada Order. Tambah Order dari Grup pickup di halaman
-            Antar-Jemput.
+            Belum ada Order. Klik Order baru atau tambah Order dari Grup pickup
+            di halaman Antar-Jemput.
           </p>
         ) : filteredOrders.length === 0 ? (
           <p className="manager-empty">

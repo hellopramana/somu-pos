@@ -17,6 +17,7 @@ import { BrandLogo } from './BrandLogo';
 import { BrandSettingsForm } from './BrandSettingsForm';
 import { CustomerManager } from './CustomerManager';
 import { FinanceManager } from './FinanceManager';
+import { NewOrderManager } from './NewOrderManager';
 import { OrderManager } from './OrderManager';
 import { PickupGroupManager } from './PickupGroupManager';
 import { ServiceManager } from './ServiceManager';
@@ -105,6 +106,7 @@ export function AppShell({
 }: AppShellProps) {
   const [activePage, setActivePage] = useState<PageId>('ringkasan');
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const activeItem = NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[0];
@@ -112,12 +114,19 @@ export function AppShell({
   function selectPage(page: PageId) {
     setActivePage(page);
     setFocusOrderId(null);
+    setNewOrderOpen(false);
     setMobileOpen(false);
   }
 
   function openOrder(orderId: string) {
     setFocusOrderId(orderId);
     setActivePage('order');
+    setNewOrderOpen(false);
+    setMobileOpen(false);
+  }
+
+  function openNewOrder() {
+    setNewOrderOpen(true);
     setMobileOpen(false);
   }
 
@@ -195,11 +204,16 @@ export function AppShell({
 
       <div className="app-shell__content">
         <header className="content-header">
-          <h1>{activeItem.label}</h1>
+          <h1>{newOrderOpen ? 'Order Baru' : activeItem.label}</h1>
         </header>
 
         <main className="content-main">
-          {activePage === 'pengaturan' ? (
+          {newOrderOpen ? (
+            <NewOrderManager
+              settings={settings}
+              onClose={() => setNewOrderOpen(false)}
+            />
+          ) : activePage === 'pengaturan' ? (
             <div className="settings-stack">
               <section className="settings-card">
                 <div className="settings-card__header">
@@ -228,11 +242,16 @@ export function AppShell({
               settings={settings}
               focusOrderId={focusOrderId}
               onFocusHandled={() => setFocusOrderId(null)}
+              onNewOrder={openNewOrder}
             />
           ) : activePage === 'keuangan' ? (
             <FinanceManager settings={settings} />
           ) : activePage === 'ringkasan' ? (
-            <SummaryManager settings={settings} onOpenOrder={openOrder} />
+            <SummaryManager
+              settings={settings}
+              onOpenOrder={openOrder}
+              onNewOrder={openNewOrder}
+            />
           ) : (
             <section className="placeholder-card">
               <h2>{activeItem.label}</h2>
