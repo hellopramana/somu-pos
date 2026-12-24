@@ -283,16 +283,32 @@ function historyFromRow(row: OrderHistoryRow): OrderHistoryEntry {
   };
 }
 
+const ORDER_HISTORY_SELECT =
+  'id, order_id, change_type, from_status, to_status, from_rewash, to_rewash, note, actor_id, actor_name, created_at';
+
 export async function fetchOrderHistory(
   client: SupabaseClient,
   orderId: string,
 ): Promise<OrderHistoryEntry[]> {
   const { data, error } = await client
     .from('order_history')
-    .select(
-      'id, order_id, change_type, from_status, to_status, from_rewash, to_rewash, note, actor_id, actor_name, created_at',
-    )
+    .select(ORDER_HISTORY_SELECT)
     .eq('order_id', orderId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as OrderHistoryRow[]).map(historyFromRow);
+}
+
+export async function fetchAllOrderHistory(
+  client: SupabaseClient,
+): Promise<OrderHistoryEntry[]> {
+  const { data, error } = await client
+    .from('order_history')
+    .select(ORDER_HISTORY_SELECT)
     .order('created_at', { ascending: false });
 
   if (error) {

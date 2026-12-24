@@ -43,6 +43,8 @@ import { OrderPhotoManager } from './OrderPhotoManager';
 
 interface OrderManagerProps {
   settings: BrandSettings;
+  focusOrderId?: string | null;
+  onFocusHandled?: () => void;
 }
 
 const SNAPSHOT_SERVICE_ID = '__snapshot__';
@@ -75,7 +77,11 @@ function toEditInitial(order: Order): {
   };
 }
 
-export function OrderManager({ settings }: OrderManagerProps) {
+export function OrderManager({
+  settings,
+  focusOrderId = null,
+  onFocusHandled,
+}: OrderManagerProps) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -242,6 +248,20 @@ export function OrderManager({ settings }: OrderManagerProps) {
     setStatusNote('');
     setStatusErrors({});
   }
+
+  useEffect(() => {
+    if (!focusOrderId || loading) {
+      return;
+    }
+
+    const target = enrichedOrders.find((order) => order.id === focusOrderId);
+
+    if (target) {
+      selectOrder(target);
+    }
+
+    onFocusHandled?.();
+  }, [focusOrderId, loading, enrichedOrders, onFocusHandled]);
 
   function applyUpdatedOrder(updated: Order) {
     setOrders((current) =>

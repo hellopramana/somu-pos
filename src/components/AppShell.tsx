@@ -20,6 +20,7 @@ import { FinanceManager } from './FinanceManager';
 import { OrderManager } from './OrderManager';
 import { PickupGroupManager } from './PickupGroupManager';
 import { ServiceManager } from './ServiceManager';
+import { SummaryManager } from './SummaryManager';
 import { WaTemplateManager } from './WaTemplateManager';
 
 interface AppShellProps {
@@ -103,12 +104,20 @@ export function AppShell({
   signingOut = false,
 }: AppShellProps) {
   const [activePage, setActivePage] = useState<PageId>('ringkasan');
+  const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const activeItem = NAV_ITEMS.find((item) => item.id === activePage) ?? NAV_ITEMS[0];
 
   function selectPage(page: PageId) {
     setActivePage(page);
+    setFocusOrderId(null);
+    setMobileOpen(false);
+  }
+
+  function openOrder(orderId: string) {
+    setFocusOrderId(orderId);
+    setActivePage('order');
     setMobileOpen(false);
   }
 
@@ -215,9 +224,15 @@ export function AppShell({
           ) : activePage === 'antar-jemput' ? (
             <PickupGroupManager settings={settings} />
           ) : activePage === 'order' ? (
-            <OrderManager settings={settings} />
+            <OrderManager
+              settings={settings}
+              focusOrderId={focusOrderId}
+              onFocusHandled={() => setFocusOrderId(null)}
+            />
           ) : activePage === 'keuangan' ? (
             <FinanceManager settings={settings} />
+          ) : activePage === 'ringkasan' ? (
+            <SummaryManager settings={settings} onOpenOrder={openOrder} />
           ) : (
             <section className="placeholder-card">
               <h2>{activeItem.label}</h2>
