@@ -370,14 +370,15 @@ export function BrandSettingsForm({
       <section className="form-section">
         <h2>Aturan Ongkir</h2>
         <p className="form-section__note">
-          Jarak dihitung garis lurus dari Titik asal. Base km adalah jarak yang
-          sudah dicakup tarif km pertama.
+          Jarak dihitung garis lurus dari Titik asal lalu dibulatkan ke atas ke
+          km penuh. Ongkir = tarif km pertama untuk km yang termasuk tarif
+          pertama, ditambah tarif tambahan untuk setiap km setelahnya.
         </p>
 
         <div className="form-grid form-grid--three">
           <div className="field">
             <Label.Root className="field__label" htmlFor="courier-radius">
-              Radius (km)
+              Radius layanan (km)
             </Label.Root>
             <input
               id="courier-radius"
@@ -392,11 +393,15 @@ export function BrandSettingsForm({
               disabled={saving}
             />
             <FieldError message={errors.courierRadiusKm} />
+            <p className="form-hint">
+              Jarak maksimal dari Titik asal. Lebih dari ini ditolak kecuali
+              memakai override manual.
+            </p>
           </div>
 
           <div className="field">
             <Label.Root className="field__label" htmlFor="courier-base-km">
-              Base km
+              Km yang termasuk tarif pertama
             </Label.Root>
             <input
               id="courier-base-km"
@@ -411,11 +416,14 @@ export function BrandSettingsForm({
               disabled={saving}
             />
             <FieldError message={errors.courierBaseKm} />
+            <p className="form-hint">
+              Berapa km pertama yang sudah dicakup tarif km pertama (contoh: 3).
+            </p>
           </div>
 
           <div className="field">
             <Label.Root className="field__label" htmlFor="courier-base-fee">
-              Tarif km pertama (Rp)
+              Tarif untuk km pertama (Rp)
             </Label.Root>
             <input
               id="courier-base-fee"
@@ -430,11 +438,15 @@ export function BrandSettingsForm({
               disabled={saving}
             />
             <FieldError message={errors.courierBaseFee} />
+            <p className="form-hint">
+              Harga untuk jarak 1 sampai km yang termasuk tarif pertama (contoh:
+              10.000).
+            </p>
           </div>
 
           <div className="field">
             <Label.Root className="field__label" htmlFor="courier-per-km">
-              Tarif per km berikutnya (Rp)
+              Tarif tambahan per km setelahnya (Rp)
             </Label.Root>
             <input
               id="courier-per-km"
@@ -449,11 +461,15 @@ export function BrandSettingsForm({
               disabled={saving}
             />
             <FieldError message={errors.courierPerKmFee} />
+            <p className="form-hint">
+              Tambahan biaya untuk setiap km setelah melewati batas di atas
+              (contoh: 5.000).
+            </p>
           </div>
 
           <div className="field">
             <Label.Root className="field__label" htmlFor="free-shipping-min">
-              Batas gratis ongkir (Rp)
+              Minimal nilai Layanan untuk gratis ongkir (Rp)
             </Label.Root>
             <input
               id="free-shipping-min"
@@ -469,7 +485,8 @@ export function BrandSettingsForm({
             />
             <FieldError message={errors.freeShippingMin} />
             <p className="form-hint">
-              Total nilai layanan minimal dalam satu Grup pickup agar Ongkir gratis.
+              Total nilai Layanan minimal dalam satu Grup pickup agar Ongkir
+              gratis. Isi 0 berarti semua Grup pickup gratis ongkir.
             </p>
           </div>
         </div>

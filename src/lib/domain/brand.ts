@@ -168,25 +168,25 @@ export function validateBrandSettings(
     errors,
     'courierBaseKm',
     input.courierBaseKm,
-    'Base km',
+    'Km yang termasuk tarif pertama',
   );
   validateNonNegative(
     errors,
     'courierBaseFee',
     input.courierBaseFee,
-    'Tarif km pertama',
+    'Tarif untuk km pertama',
   );
   validateNonNegative(
     errors,
     'courierPerKmFee',
     input.courierPerKmFee,
-    'Tarif per km berikutnya',
+    'Tarif tambahan per km setelahnya',
   );
   validateNonNegative(
     errors,
     'freeShippingMin',
     input.freeShippingMin,
-    'Batas gratis ongkir',
+    'Minimal nilai Layanan untuk gratis ongkir',
   );
 
   if (
@@ -194,7 +194,7 @@ export function validateBrandSettings(
     isFiniteNumber(input.courierBaseKm) &&
     input.courierBaseKm > input.courierRadiusKm
   ) {
-    errors.courierBaseKm = 'Base km tidak boleh lebih besar dari radius.';
+    errors.courierBaseKm = 'Km yang termasuk tarif pertama tidak boleh lebih besar dari radius layanan.';
   }
 
   if (!input.originAddress.trim()) {
