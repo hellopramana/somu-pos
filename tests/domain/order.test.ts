@@ -30,7 +30,6 @@ const VALID_DRAFT: OrderIntakeDraft = {
   brandModel: 'Converse All Star',
   looseSole: false,
   initialCondition: 'Noda di bagian upper, tidak ada robekan.',
-  shoeValue: 750000,
   riskApproved: true,
   notes: '',
   estimatedCompletionDate: '2026-12-29',
@@ -39,7 +38,6 @@ const VALID_DRAFT: OrderIntakeDraft = {
 const RULES: OrderIntakeRules = {
   rejectedMaterials: ['suede', 'nubuck', 'kulit premium'],
   noLooseSole: true,
-  maxShoeValue: 2000000,
 };
 
 describe('format ID Order', () => {
@@ -139,7 +137,6 @@ describe('validasi intake Order', () => {
         serviceId: ' ',
         material: '',
         initialCondition: '   ',
-        shoeValue: Number.NaN,
         riskApproved: false,
         estimatedCompletionDate: '',
       },
@@ -150,7 +147,6 @@ describe('validasi intake Order', () => {
     expect(result.errors.serviceId).toBeDefined();
     expect(result.errors.material).toBeDefined();
     expect(result.errors.initialCondition).toBeDefined();
-    expect(result.errors.shoeValue).toBeDefined();
     expect(result.errors.riskApproved).toBeDefined();
     expect(result.errors.estimatedCompletionDate).toBeDefined();
   });
@@ -196,36 +192,13 @@ describe('validasi intake Order', () => {
     expect(allowed.valid).toBe(true);
   });
 
-  it('memblokir nilai sepatu di atas batas dan mengizinkan batas 0 sebagai tanpa batas', () => {
-    expect(
-      validateOrderIntake(
-        { ...VALID_DRAFT, shoeValue: 2000000 },
-        RULES,
-      ).valid,
-    ).toBe(true);
+  it('memvalidasi intake tanpa nilai sepatu', () => {
+    expect(VALID_DRAFT).not.toHaveProperty('shoeValue');
 
-    const over = validateOrderIntake(
-      { ...VALID_DRAFT, shoeValue: 2000001 },
-      RULES,
-    );
-    expect(over.valid).toBe(false);
-    expect(over.errors.shoeValue).toBeDefined();
-
-    expect(
-      validateOrderIntake(
-        { ...VALID_DRAFT, shoeValue: 999999999 },
-        { ...RULES, maxShoeValue: 0 },
-      ).valid,
-    ).toBe(true);
-  });
-
-  it('menolak nilai sepatu negatif atau bukan angka bulat', () => {
-    expect(
-      validateOrderIntake({ ...VALID_DRAFT, shoeValue: -1 }, RULES).valid,
-    ).toBe(false);
-    expect(
-      validateOrderIntake({ ...VALID_DRAFT, shoeValue: 1000.5 }, RULES).valid,
-    ).toBe(false);
+    const legacy = { ...VALID_DRAFT, shoeValue: -1 } as OrderIntakeDraft;
+    const result = validateOrderIntake(legacy, RULES);
+    expect(result).toEqual({ valid: true, errors: {} });
+    expect(result.errors).not.toHaveProperty('shoeValue');
   });
 
   it('menerima merek/model kosong karena opsional', () => {
@@ -297,6 +270,33 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
     expect(below.freeShipping).toBe(false);
     expect(below.ongkir).toBe(20000);
     expect(below.totalTagihan).toBe(70000);
+  });
+
+  it('menagih Rp0 Ongkir untuk Grup pickup tanpa antar jemput', () => {
+    expect(
+      calculateGroupBilling({
+        servicePrices: [50000, 70000],
+        normalOngkir: 0,
+        freeShippingMin: 100000,
+      }),
+    ).toEqual({
+      totalServicePrice: 120000,
+      freeShipping: true,
+      ongkir: 0,
+      totalTagihan: 120000,
+    });
+
+    expect(
+      calculateGroupBilling({
+        servicePrices: [50000],
+        normalOngkir: 0,
+        freeShippingMin: 100000,
+      }),
+    ).toMatchObject({
+      totalServicePrice: 50000,
+      ongkir: 0,
+      totalTagihan: 50000,
+    });
   });
 });
 

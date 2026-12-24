@@ -86,7 +86,6 @@ describe('validateBrandSettings', () => {
       'courierBaseFee',
       'courierPerKmFee',
       'freeShippingMin',
-      'maxShoeValue',
     ] as const;
 
     for (const field of fields) {
@@ -94,6 +93,16 @@ describe('validateBrandSettings', () => {
       expect(result.valid, field).toBe(false);
       expect(result.errors[field], field).toBeDefined();
     }
+  });
+
+  it('tidak lagi memvalidasi batas nilai sepatu', () => {
+    const result = validateBrandSettings({
+      ...validSettings,
+      maxShoeValue: -1,
+    });
+
+    expect(result.valid).toBe(true);
+    expect(result.errors.maxShoeValue).toBeUndefined();
   });
 
   it('menolak angka yang bukan finite number', () => {

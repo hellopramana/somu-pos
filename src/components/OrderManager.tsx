@@ -5,10 +5,11 @@ import {
   ORDER_STATUSES,
   filterOrders,
   formatOrderDate,
-  isBillableOrder,
   formatOrderHistoryTime,
   formatRewashWarrantyDeadline,
+  isBillableOrder,
   lastCompletedAt,
+  localDateInTimeZone,
   sortOrderHistoryNewestFirst,
   validateOrderStatusChange,
   type GroupBilling,
@@ -18,7 +19,14 @@ import {
   type OrderStatus,
 } from '../lib/domain/order';
 import {
-  formatPickupSchedule,
+  summarizePayments,
+  type Payment,
+  type PaymentDraft,
+} from '../lib/domain/payment';
+import {
+  formatPickupGroupLocation,
+  formatPickupGroupSchedule,
+  isAntarJemputMode,
   type PickupGroup,
 } from '../lib/domain/pickup';
 import { formatRupiah, type Service } from '../lib/domain/service';
@@ -36,11 +44,13 @@ import {
   setOrderRewash,
   updateOrder,
 } from '../lib/order-data';
+import { createPayment, fetchPayments } from '../lib/payment-data';
 import { fetchPickupGroups } from '../lib/pickup-data';
 import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
 import { OrderPhotoManager } from './OrderPhotoManager';
+import { PaymentSection } from './PaymentSection';
 import { WaMessagePanel } from './WaMessagePanel';
 
 interface OrderManagerProps {
@@ -71,7 +81,6 @@ function toEditInitial(order: Order): {
       brandModel: order.brandModel,
       looseSole: order.looseSole,
       initialCondition: order.initialCondition,
-      shoeValue: order.shoeValue,
       riskApproved: order.riskApproved,
       notes: order.notes,
       estimatedCompletionDate: order.estimatedCompletionDate,
@@ -89,6 +98,7 @@ export function OrderManager({
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -97,6 +107,7 @@ export function OrderManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<OrderHistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -114,14 +125,16 @@ export function OrderManager({
 
     try {
       const client = getSupabaseClient();
-      const [orderList, groupList, serviceList] = await Promise.all([
+      const [orderList, groupList, serviceList, paymentList] = await Promise.all([
         fetchOrders(client),
         fetchPickupGroups(client),
         fetchServices(client),
+        fetchPayments(client),
       ]);
       setOrders(orderList);
       setGroups(groupList);
       setServices(serviceList);
+      setPayments(paymentList);
     } catch (error) {
       setLoadError(
         errorMessage(error, 'Data Order gagal dimuat. Coba lagi.'),
@@ -251,6 +264,7 @@ export function OrderManager({
     setEditingId(null);
     setNotice(null);
     setActionError(null);
+    setPaymentNotice(null);
     setStatusDraft(order.status);
     setStatusNote('');
     setStatusErrors({});
@@ -315,7 +329,6 @@ export function OrderManager({
       brandModel: values.brandModel,
       looseSole: values.looseSole,
       initialCondition: values.initialCondition,
-      shoeValue: values.shoeValue,
       riskApproved: values.riskApproved,
       notes: values.notes,
       estimatedCompletionDate: values.estimatedCompletionDate,
@@ -422,6 +435,27 @@ export function OrderManager({
     }
   }
 
+  async function handleCreatePayment(draft: PaymentDraft) {
+    if (!selectedOrder?.id) {
+      throw new Error('Order tidak ditemukan.');
+    }
+
+    setPaymentNotice(null);
+
+    const client = getSupabaseClient();
+    const created = await createPayment(client, {
+      ...draft,
+      pickupGroupId: selectedOrder.pickupGroupId,
+    });
+
+    setPayments((current) => [...current, created]);
+    setPaymentNotice(
+      created.amount < 0
+        ? 'Refund tercatat di Riwayat Pembayaran.'
+        : 'Pembayaran tercatat di Riwayat Pembayaran.',
+    );
+  }
+
   function groupLabel(order: Order): string {
     const group = groupById.get(order.pickupGroupId);
 
@@ -429,7 +463,11 @@ export function OrderManager({
       return 'Grup pickup tidak ditemukan';
     }
 
-    return `${formatPickupSchedule(group.pickupDate, group.pickupTime)} · ${group.address}`;
+    if (!isAntarJemputMode(group.pickupMode)) {
+      return 'Tanpa antar jemput';
+    }
+
+    return `${formatPickupGroupSchedule(group)} · ${formatPickupGroupLocation(group)}`;
   }
 
   const editInitial =
@@ -437,6 +475,30 @@ export function OrderManager({
   const selectedBilling = selectedOrder
     ? (billingByGroup.get(selectedOrder.pickupGroupId) ?? null)
     : null;
+  const selectedPayments = useMemo(
+    () =>
+      selectedOrder
+        ? payments.filter(
+            (payment) =>
+              payment.pickupGroupId === selectedOrder.pickupGroupId,
+          )
+        : [],
+    [payments, selectedOrder],
+  );
+  const selectedPaymentSummary = useMemo(() => {
+    if (!selectedOrder || !selectedBilling) {
+      return null;
+    }
+
+    return summarizePayments({
+      totalTagihan: selectedBilling.totalTagihan,
+      payments: selectedPayments,
+    });
+  }, [selectedOrder, selectedBilling, selectedPayments]);
+  const paymentDefaultDate = useMemo(
+    () => localDateInTimeZone(new Date(), settings.timezone),
+    [settings.timezone],
+  );
   const lastCompleted = useMemo(() => lastCompletedAt(history), [history]);
   const warrantyDeadlineLabel = lastCompleted
     ? formatRewashWarrantyDeadline(lastCompleted, settings.timezone)
@@ -716,10 +778,6 @@ export function OrderManager({
                 <dd>{selectedOrder.initialCondition}</dd>
               </div>
               <div>
-                <dt>Nilai sepatu</dt>
-                <dd>{formatRupiah(selectedOrder.shoeValue)}</dd>
-              </div>
-              <div>
                 <dt>Persetujuan risiko</dt>
                 <dd>{selectedOrder.riskApproved ? 'Sudah disetujui' : 'Belum'}</dd>
               </div>
@@ -753,6 +811,15 @@ export function OrderManager({
                 waNumber={selectedOrder.customerWaNumber ?? null}
               />
             ) : null}
+
+            <PaymentSection
+              pickupGroupId={selectedOrder.pickupGroupId}
+              summary={selectedPaymentSummary}
+              payments={selectedPayments}
+              defaultDate={paymentDefaultDate}
+              notice={paymentNotice}
+              onSubmit={handleCreatePayment}
+            />
 
             <section className="customer-history">
               <h3>Ubah Status order</h3>

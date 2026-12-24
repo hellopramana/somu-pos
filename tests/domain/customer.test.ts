@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_CUSTOMER,
   MAX_CUSTOMER_ADDRESS_LENGTH,
+  findCustomerByExactWaNumber,
   isValidWaNumber,
+  matchCustomers,
   normalizeWaNumber,
   searchCustomers,
+  suggestCustomers,
   validateCustomer,
   type Customer,
 } from '../../src/lib/domain/customer';
@@ -174,5 +177,77 @@ describe('searchCustomers', () => {
 
   it('mengembalikan daftar kosong bila tidak ada yang cocok', () => {
     expect(searchCustomers(customers, 'tidakada')).toEqual([]);
+  });
+});
+
+describe('pencocokan Pelanggan untuk wizard Order Baru', () => {
+  const customers: Customer[] = [
+    {
+      id: '1',
+      name: 'Budi Santoso',
+      waNumber: '081234567890',
+      defaultAddress: 'Jalan Contoh No. 1',
+    },
+    {
+      id: '2',
+      name: 'Sari Dewi',
+      waNumber: '085712345678',
+      defaultAddress: '',
+    },
+    {
+      id: '3',
+      name: 'Andi Wijaya',
+      waNumber: '081399998888',
+      defaultAddress: '',
+    },
+  ];
+
+  it('memakai Pelanggan secara otomatis bila No HP sama persis setelah normalisasi', () => {
+    expect(findCustomerByExactWaNumber(customers, '081234567890')?.id).toBe(
+      '1',
+    );
+    expect(findCustomerByExactWaNumber(customers, '+62 812-3456-7890')?.id).toBe(
+      '1',
+    );
+    expect(findCustomerByExactWaNumber(customers, '6281234567890')?.id).toBe(
+      '1',
+    );
+    expect(findCustomerByExactWaNumber(customers, '0812')).toBeNull();
+    expect(findCustomerByExactWaNumber(customers, '')).toBeNull();
+  });
+
+  it('menyarankan Pelanggan yang cocok berdasarkan nama atau nomor WA ternormalisasi', () => {
+    expect(
+      suggestCustomers(customers, { name: 'budi' }).map((c) => c.id),
+    ).toEqual(['1']);
+    expect(
+      suggestCustomers(customers, { waNumber: '+62 857' }).map((c) => c.id),
+    ).toEqual(['2']);
+    expect(
+      suggestCustomers(customers, { name: 'sari', waNumber: '0813' }).map(
+        (c) => c.id,
+      ),
+    ).toEqual(['2', '3']);
+    expect(suggestCustomers(customers, {})).toEqual([]);
+  });
+
+  it('membedakan No HP persis dari saran nama yang nomornya berbeda', () => {
+    const result = matchCustomers(customers, {
+      name: 'Budi',
+      waNumber: '081299990000',
+    });
+
+    expect(result.exactMatch).toBeNull();
+    expect(result.suggestions.map((c) => c.id)).toEqual(['1']);
+  });
+
+  it('mengembalikan exactMatch dan saran saat No HP sama persis', () => {
+    const result = matchCustomers(customers, {
+      name: 'Budi',
+      waNumber: '0812-3456-7890',
+    });
+
+    expect(result.exactMatch?.id).toBe('1');
+    expect(result.suggestions.map((c) => c.id)).toEqual(['1']);
   });
 });

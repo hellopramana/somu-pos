@@ -18,10 +18,12 @@ import {
   type PaymentSummary,
 } from '../lib/domain/payment';
 import {
+  ANTAR_JEMPUT_MODE,
   MAX_OVERRIDE_NOTE_LENGTH,
   MAX_PICKUP_ADDRESS_LENGTH,
   calculateOngkir,
   formatPickupSchedule,
+  isAntarJemputMode,
   isValidCoordinate,
   validatePickupGroup,
   type GeoPoint,
@@ -64,6 +66,7 @@ interface PickupGroupManagerProps {
 
 const EMPTY_DRAFT: PickupGroupDraft = {
   customerId: '',
+  pickupMode: ANTAR_JEMPUT_MODE,
   address: '',
   latitude: null,
   longitude: null,
@@ -131,7 +134,11 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
           fetchPayments(client),
         ]);
       setCustomers(customerList);
-      setGroups(sortGroups(groupList));
+      setGroups(
+        sortGroups(
+          groupList.filter((group) => isAntarJemputMode(group.pickupMode)),
+        ),
+      );
       setServices(serviceList);
       setOrders(orderList);
       setPayments(paymentList);
@@ -369,6 +376,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     setEditingId(group.id);
     setDraft({
       customerId: group.customerId,
+      pickupMode: group.pickupMode,
       address: group.address,
       latitude: group.latitude,
       longitude: group.longitude,
@@ -471,7 +479,6 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       brandModel: values.brandModel,
       looseSole: values.looseSole,
       initialCondition: values.initialCondition,
-      shoeValue: values.shoeValue,
       riskApproved: values.riskApproved,
       notes: values.notes,
       estimatedCompletionDate: values.estimatedCompletionDate,
@@ -569,6 +576,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     const payload: PickupGroup = {
       id: editingId ?? undefined,
       customerId: draft.customerId.trim(),
+      pickupMode: draft.pickupMode,
       address: draft.address.trim(),
       latitude: draft.latitude as number,
       longitude: draft.longitude as number,

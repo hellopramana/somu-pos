@@ -38,7 +38,6 @@ function EmptyOrderIntake(): OrderIntakeDraft {
     brandModel: '',
     looseSole: false,
     initialCondition: '',
-    shoeValue: Number.NaN,
     riskApproved: false,
     notes: '',
     estimatedCompletionDate: '',
@@ -97,7 +96,6 @@ export function OrderForm({
     const validation = validateOrderIntake(normalized, {
       rejectedMaterials: settings.rejectedMaterials,
       noLooseSole: settings.noLooseSole,
-      maxShoeValue: settings.maxShoeValue,
     });
     setErrors(validation.errors);
 

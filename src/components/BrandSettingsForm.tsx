@@ -599,26 +599,6 @@ export function BrandSettingsForm({
             </span>
           </span>
         </label>
-
-        <div className="field">
-          <Label.Root className="field__label" htmlFor="max-shoe-value">
-            Batas nilai sepatu (Rp)
-          </Label.Root>
-          <input
-            id="max-shoe-value"
-            className="field__input"
-            type="number"
-            min="0"
-            step="any"
-            value={numberValue(values.maxShoeValue)}
-            onChange={(event) =>
-              updateField('maxShoeValue', parseNumber(event.target.value))
-            }
-            disabled={saving}
-          />
-          <FieldError message={errors.maxShoeValue} />
-          <p className="form-hint">Nilai 0 berarti tidak ada batas nilai.</p>
-        </div>
       </section>
 
       <div className="settings-form__actions">

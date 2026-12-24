@@ -119,7 +119,6 @@ export interface OrderSnapshotInput {
   brandModel: string;
   looseSole: boolean;
   initialCondition: string;
-  shoeValue: number;
   riskApproved: boolean;
   notes: string;
   estimatedCompletionDate: string;
@@ -149,10 +148,6 @@ function assertSnapshotValid(input: OrderSnapshotInput) {
     throw new Error('Kondisi/kerusakan awal wajib diisi.');
   }
 
-  if (!Number.isInteger(input.shoeValue) || input.shoeValue < 0) {
-    throw new Error('Nilai sepatu harus berupa angka bulat 0 atau lebih.');
-  }
-
   if (!input.riskApproved) {
     throw new Error('Persetujuan risiko wajib dicentang.');
   }
@@ -170,7 +165,6 @@ function toSnapshotPayload(input: OrderSnapshotInput) {
     brand_model: input.brandModel.trim(),
     loose_sole: input.looseSole,
     initial_condition: input.initialCondition.trim(),
-    shoe_value: input.shoeValue,
     risk_approved: input.riskApproved,
     notes: input.notes.trim(),
     estimated_completion_date: input.estimatedCompletionDate,
@@ -222,6 +216,7 @@ export async function createOrder(
       id,
       pickup_group_id: input.pickupGroupId,
       status: DEFAULT_ORDER_STATUS,
+      shoe_value: 0,
       ...toSnapshotPayload(input),
     })
     .select(ORDER_SELECT)
@@ -385,6 +380,7 @@ export async function setOrderRewash(
 }
 
 interface PickupGroupBillingRow {
+  pickup_mode?: string | null;
   normal_ongkir: number | string | null;
   ongkir: number | string;
 }
@@ -396,7 +392,7 @@ export async function recalculatePickupGroupOngkir(
 ): Promise<GroupBilling> {
   const groupResult = await client
     .from('pickup_groups')
-    .select('normal_ongkir, ongkir')
+    .select('pickup_mode, normal_ongkir, ongkir')
     .eq('id', pickupGroupId)
     .single();
 
@@ -405,6 +401,7 @@ export async function recalculatePickupGroupOngkir(
   }
 
   const group = groupResult.data as PickupGroupBillingRow;
+  const tanpaAntarJemput = group.pickup_mode === 'tanpa_antar_jemput';
 
   const ordersResult = await client
     .from('orders')
@@ -422,7 +419,9 @@ export async function recalculatePickupGroupOngkir(
 
   const billing = calculateGroupBilling({
     servicePrices,
-    normalOngkir: Number(group.normal_ongkir ?? group.ongkir),
+    normalOngkir: tanpaAntarJemput
+      ? 0
+      : Number(group.normal_ongkir ?? group.ongkir),
     freeShippingMin,
   });
 

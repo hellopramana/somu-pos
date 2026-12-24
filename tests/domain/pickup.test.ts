@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
   EARTH_RADIUS_KM,
   calculateOngkir,
+  formatPickupGroupLocation,
+  formatPickupGroupSchedule,
   formatPickupSchedule,
   haversineDistanceKm,
   roundUpKm,
   validatePickupGroup,
   type DeliveryRules,
   type GeoPoint,
+  type PickupGroup,
   type PickupGroupDraft,
 } from '../../src/lib/domain/pickup';
 
@@ -31,6 +34,7 @@ const RULES: DeliveryRules = {
 
 const VALID_DRAFT: PickupGroupDraft = {
   customerId: 'customer-1',
+  pickupMode: 'antar_jemput',
   address: 'Jalan Contoh No. 1',
   latitude: -8.72,
   longitude: 115.17,
@@ -324,6 +328,58 @@ describe('validasi Grup pickup', () => {
     expect(result.valid).toBe(false);
     expect(result.errors.address).toBeDefined();
     expect(result.errors.overrideNote).toBeDefined();
+  });
+
+  it('menerima mode tanpa antar jemput tanpa alamat, koordinat, jadwal, maupun override', () => {
+    expect(
+      validatePickupGroup({
+        customerId: 'customer-1',
+        pickupMode: 'tanpa_antar_jemput',
+        address: '',
+        latitude: null,
+        longitude: null,
+        pickupDate: '',
+        pickupTime: null,
+        radiusOverride: false,
+        overrideNote: '',
+      }),
+    ).toEqual({ valid: true, errors: {} });
+  });
+
+  it('menolak mode antar jemput yang tidak dikenal', () => {
+    const result = validatePickupGroup({
+      ...VALID_DRAFT,
+      pickupMode: 'diantar' as PickupGroupDraft['pickupMode'],
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.pickupMode).toBeDefined();
+  });
+});
+
+describe('format mode Grup pickup', () => {
+  it('menampilkan jadwal dan lokasi untuk grup antar jemput', () => {
+    const group: Pick<PickupGroup, 'pickupMode' | 'pickupDate' | 'pickupTime' | 'address'> = {
+      pickupMode: 'antar_jemput',
+      pickupDate: '2026-12-25',
+      pickupTime: '09:30',
+      address: 'Jalan Contoh No. 1',
+    };
+
+    expect(formatPickupGroupSchedule(group)).toContain('09:30');
+    expect(formatPickupGroupLocation(group)).toBe('Jalan Contoh No. 1');
+  });
+
+  it('menampilkan penanda tanpa antar jemput untuk grup tanpa antar jemput', () => {
+    const group: Pick<PickupGroup, 'pickupMode' | 'pickupDate' | 'pickupTime' | 'address'> = {
+      pickupMode: 'tanpa_antar_jemput',
+      pickupDate: '',
+      pickupTime: null,
+      address: '',
+    };
+
+    expect(formatPickupGroupSchedule(group)).toBe('Tanpa antar jemput');
+    expect(formatPickupGroupLocation(group)).toBe('Tanpa antar jemput');
   });
 });
 

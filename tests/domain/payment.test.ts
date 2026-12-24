@@ -126,6 +126,29 @@ describe('total tagihan Grup pickup', () => {
 describe('derivasi Status pembayaran dari ledger', () => {
   const TOTAL_TAGIHAN = 100000;
 
+  it('menghitung tagihan grup tanpa antar jemput hanya dari Layanan', () => {
+    const totalTagihan = calculateTotalTagihan([60000, 40000], 0);
+    const paid = summarizePayments({
+      totalTagihan,
+      payments: [payment(40000), payment(60000, '2026-12-26')],
+    });
+    const dp = summarizePayments({
+      totalTagihan: calculateTotalTagihan([60000], 0),
+      payments: [payment(20000)],
+    });
+
+    expect(paid).toMatchObject({
+      totalTagihan: 100000,
+      sisaTagihan: 0,
+      status: 'Lunas',
+    });
+    expect(dp).toMatchObject({
+      totalTagihan: 60000,
+      sisaTagihan: 40000,
+      status: 'DP',
+    });
+  });
+
   it('Belum Dibayar bila total bersih 0', () => {
     const summary = summarizePayments({
       totalTagihan: TOTAL_TAGIHAN,

@@ -7,10 +7,13 @@ import {
   type OrderIntakeRules,
 } from './order';
 import {
+  DEFAULT_PICKUP_MODE,
+  isAntarJemputMode,
   validatePickupGroup,
   type PickupGroup,
   type PickupGroupDraft,
   type PickupGroupField,
+  type PickupMode,
 } from './pickup';
 
 export type CustomerMode = 'existing' | 'new';
@@ -42,9 +45,10 @@ export interface PickupAddressFields {
 }
 
 export interface NewOrderPickupDetails {
+  pickupMode: PickupMode;
   address: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   distanceKm: number;
   ongkir: number;
   normalOngkir: number;
@@ -70,7 +74,6 @@ export interface NewOrderPayloads {
     brandModel: string;
     looseSole: boolean;
     initialCondition: string;
-    shoeValue: number;
     riskApproved: boolean;
     notes: string;
     estimatedCompletionDate: string;
@@ -111,6 +114,23 @@ export function fillPickupAddressWithDefault(
 
 export function defaultPickupDate(now: Date, timezone: string): string {
   return localDateInTimeZone(now, timezone);
+}
+
+export function defaultPickupDraft(
+  timezone: string,
+  now: Date = new Date(),
+): PickupGroupDraft {
+  return {
+    customerId: '',
+    pickupMode: DEFAULT_PICKUP_MODE,
+    address: '',
+    latitude: null,
+    longitude: null,
+    pickupDate: defaultPickupDate(now, timezone),
+    pickupTime: null,
+    radiusOverride: false,
+    overrideNote: '',
+  };
 }
 
 export function normalizeNewCustomer(customer: Customer): Customer {
@@ -175,23 +195,27 @@ export function buildNewOrderPayload(
   input: NewOrderPayloadInput,
 ): NewOrderPayloads {
   const intake = normalizeOrderIntakeDraft(input.intake);
-  const pickupTime = input.pickup.pickupTime?.trim();
+  const pickup = input.pickup;
+  const antarJemput = isAntarJemputMode(pickup.pickupMode);
+  const pickupTime = pickup.pickupTime?.trim();
 
   return {
     group: {
       customerId: input.customerId.trim(),
-      address: input.pickup.address.trim(),
-      latitude: input.pickup.latitude,
-      longitude: input.pickup.longitude,
-      distanceKm: input.pickup.distanceKm,
-      ongkir: input.pickup.ongkir,
-      normalOngkir: input.pickup.normalOngkir,
-      pickupDate: input.pickup.pickupDate,
-      pickupTime: pickupTime ? pickupTime : null,
-      radiusOverride: input.pickup.radiusOverride,
-      overrideNote: input.pickup.radiusOverride
-        ? input.pickup.overrideNote.trim()
-        : '',
+      pickupMode: pickup.pickupMode,
+      address: antarJemput ? pickup.address.trim() : '',
+      latitude: antarJemput ? pickup.latitude : null,
+      longitude: antarJemput ? pickup.longitude : null,
+      distanceKm: antarJemput ? pickup.distanceKm : 0,
+      ongkir: antarJemput ? pickup.ongkir : 0,
+      normalOngkir: antarJemput ? pickup.normalOngkir : 0,
+      pickupDate: antarJemput ? pickup.pickupDate : '',
+      pickupTime: antarJemput && pickupTime ? pickupTime : null,
+      radiusOverride: antarJemput ? pickup.radiusOverride : false,
+      overrideNote:
+        antarJemput && pickup.radiusOverride
+          ? pickup.overrideNote.trim()
+          : '',
     },
     order: {
       serviceName: input.service.name.trim(),
@@ -200,7 +224,6 @@ export function buildNewOrderPayload(
       brandModel: intake.brandModel,
       looseSole: intake.looseSole,
       initialCondition: intake.initialCondition,
-      shoeValue: intake.shoeValue,
       riskApproved: intake.riskApproved,
       notes: intake.notes,
       estimatedCompletionDate: intake.estimatedCompletionDate,

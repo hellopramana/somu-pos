@@ -181,6 +181,7 @@ describe('migration Grup pickup + RLS', () => {
         'override_note',
         'created_at',
         'updated_at',
+        'pickup_mode',
       ]),
     );
   });
@@ -280,6 +281,133 @@ describe('migration Grup pickup + RLS', () => {
         [customerId, 'b'.repeat(501)],
       ),
     ).rejects.toThrow(/check constraint|violates/i);
+  });
+
+  it('memberi default mode antar jemput pada data lama dan data baru tanpa penanda', async () => {
+    const baseline = await db.query<{ pickup_mode: string }>(
+      `select pickup_mode from public.pickup_groups where id = $1`,
+      [baselineGroupId],
+    );
+    expect(baseline.rows[0]?.pickup_mode).toBe('antar_jemput');
+
+    const inserted = await asRole<{ pickup_mode: string }>(
+      'authenticated',
+      ACTIVE_USER_ID,
+      `insert into public.pickup_groups (
+        customer_id, address, latitude, longitude, distance_km, ongkir, pickup_date
+      ) values ($1, 'Jalan Default Mode', -8.72, 115.17, 2, 10000, '2026-12-25')
+      returning pickup_mode`,
+      [customerId],
+    );
+    expect(inserted[0]?.pickup_mode).toBe('antar_jemput');
+    await db.query(
+      `delete from public.pickup_groups where address = 'Jalan Default Mode'`,
+    );
+  });
+
+  it('menerima Grup pickup tanpa antar jemput dengan alamat, koordinat, jadwal kosong dan Ongkir 0', async () => {
+    const inserted = await asRole<{
+      id: string;
+      pickup_mode: string;
+      address: string | null;
+      latitude: number | null;
+      longitude: number | null;
+      pickup_date: string | null;
+      pickup_time: string | null;
+      distance_km: number;
+      ongkir: number;
+      normal_ongkir: number;
+      radius_override: boolean;
+      override_note: string;
+    }>(
+      'authenticated',
+      ACTIVE_USER_ID,
+      `insert into public.pickup_groups (
+        customer_id, pickup_mode, address, latitude, longitude, distance_km,
+        ongkir, normal_ongkir, pickup_date, pickup_time, radius_override, override_note
+      ) values ($1, 'tanpa_antar_jemput', null, null, null, 0, 0, 0, null, null, false, '')
+      returning id, pickup_mode, address, latitude, longitude, pickup_date,
+        pickup_time, distance_km, ongkir, normal_ongkir, radius_override, override_note`,
+      [customerId],
+    );
+
+    expect(inserted[0]).toMatchObject({
+      pickup_mode: 'tanpa_antar_jemput',
+      address: null,
+      latitude: null,
+      longitude: null,
+      pickup_date: null,
+      pickup_time: null,
+      distance_km: 0,
+      ongkir: 0,
+      normal_ongkir: 0,
+      radius_override: false,
+      override_note: '',
+    });
+
+    await db.query(`delete from public.pickup_groups where id = $1`, [
+      inserted[0]?.id,
+    ]);
+  });
+
+  it('menegakkan aturan mode tanpa antar jemput menolak sisa data antar jemput', async () => {
+    const insertSql = `insert into public.pickup_groups (
+      customer_id, pickup_mode, address, latitude, longitude, distance_km,
+      ongkir, normal_ongkir, pickup_date, pickup_time, radius_override, override_note
+    ) values ($1, 'tanpa_antar_jemput', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`;
+
+    const invalidCases: unknown[][] = [
+      [customerId, 'Jalan Terlarang', null, null, 0, 0, 0, null, null, false, ''],
+      [customerId, null, -8.72, null, 0, 0, 0, null, null, false, ''],
+      [customerId, null, null, 115.17, 0, 0, 0, null, null, false, ''],
+      [customerId, null, null, null, 0, 0, 0, '2026-12-25', null, false, ''],
+      [customerId, null, null, null, 0, 0, 0, null, '09:00', false, ''],
+      [customerId, null, null, null, 1, 0, 0, null, null, false, ''],
+      [customerId, null, null, null, 0, 1, 0, null, null, false, ''],
+      [customerId, null, null, null, 0, 0, 1, null, null, false, ''],
+      [customerId, null, null, null, 0, 0, 0, null, null, true, ''],
+      [customerId, null, null, null, 0, 0, 0, null, null, false, 'Catatan'],
+    ];
+
+    for (const params of invalidCases) {
+      await expect(db.query(insertSql, params)).rejects.toThrow(
+        /check constraint|violates/i,
+      );
+    }
+  });
+
+  it('menegakkan aturan mode antar jemput dan menolak mode tidak dikenal', async () => {
+    await expect(
+      db.query(
+        `insert into public.pickup_groups (
+          customer_id, pickup_mode, address, latitude, longitude, distance_km,
+          ongkir, pickup_date
+        ) values ($1, 'antar_jemput', null, null, null, 0, 0, null)`,
+        [customerId],
+      ),
+    ).rejects.toThrow(/check constraint|violates/i);
+
+    await expect(
+      db.query(
+        `insert into public.pickup_groups (
+          customer_id, pickup_mode, distance_km, ongkir
+        ) values ($1, 'diantar', 0, 0)`,
+        [customerId],
+      ),
+    ).rejects.toThrow(/check constraint|violates/i);
+
+    await expect(
+      db.query(
+        `insert into public.pickup_groups (
+          customer_id, pickup_mode, address, latitude, longitude, distance_km,
+          ongkir, pickup_date
+        ) values ($1, 'antar_jemput', 'Jalan Valid', -8.72, 115.17, 2, 10000, '2026-12-25')`,
+        [customerId],
+      ),
+    ).resolves.toBeDefined();
+    await db.query(
+      `delete from public.pickup_groups where address = 'Jalan Valid'`,
+    );
   });
 
   it('anon ditolak membaca dan menulis Grup pickup', async () => {

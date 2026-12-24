@@ -117,3 +117,64 @@ export function searchCustomers(
     return waNumber.includes(digits);
   });
 }
+
+export interface CustomerMatchInput {
+  name?: string;
+  waNumber?: string;
+}
+
+export interface CustomerMatchResult {
+  exactMatch: Customer | null;
+  suggestions: Customer[];
+}
+
+export function findCustomerByExactWaNumber(
+  customers: Customer[],
+  waNumber: string | null | undefined,
+): Customer | null {
+  const normalized = normalizeWaNumber(waNumber ?? '');
+
+  if (!normalized || !isValidWaNumber(normalized)) {
+    return null;
+  }
+
+  return (
+    customers.find(
+      (customer) => normalizeWaNumber(customer.waNumber) === normalized,
+    ) ?? null
+  );
+}
+
+export function suggestCustomers(
+  customers: Customer[],
+  input: CustomerMatchInput,
+): Customer[] {
+  const nameTerm = (input.name ?? '').trim().toLowerCase();
+  const waDigits = searchDigits(input.waNumber ?? '');
+
+  if (!nameTerm && !waDigits) {
+    return [];
+  }
+
+  return customers.filter((customer) => {
+    if (nameTerm && customer.name.toLowerCase().includes(nameTerm)) {
+      return true;
+    }
+
+    if (!waDigits) {
+      return false;
+    }
+
+    return normalizeWaNumber(customer.waNumber).includes(waDigits);
+  });
+}
+
+export function matchCustomers(
+  customers: Customer[],
+  input: CustomerMatchInput,
+): CustomerMatchResult {
+  return {
+    exactMatch: findCustomerByExactWaNumber(customers, input.waNumber),
+    suggestions: suggestCustomers(customers, input),
+  };
+}

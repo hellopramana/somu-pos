@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  isAntarJemputMode,
   validatePickupGroup,
   type PickupGroup,
+  type PickupMode,
 } from './domain/pickup';
 
 interface EmbeddedCustomer {
@@ -12,19 +14,24 @@ interface EmbeddedCustomer {
 interface PickupGroupRow {
   id: string;
   customer_id: string;
-  address: string;
-  latitude: number | string;
-  longitude: number | string;
+  pickup_mode: string | null;
+  address: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
   distance_km: number | string;
   ongkir: number | string;
   normal_ongkir: number | string | null;
-  pickup_date: string;
+  pickup_date: string | null;
   pickup_time: string | null;
   radius_override: boolean;
   override_note: string | null;
   created_at?: string;
   updated_at?: string;
   customers?: EmbeddedCustomer | EmbeddedCustomer[] | null;
+}
+
+function toPickupMode(value: string | null): PickupMode {
+  return value === 'tanpa_antar_jemput' ? 'tanpa_antar_jemput' : 'antar_jemput';
 }
 
 function embeddedCustomerFromRow(
@@ -55,15 +62,16 @@ function fromRow(row: PickupGroupRow): PickupGroup {
   return {
     id: row.id,
     customerId: row.customer_id,
+    pickupMode: toPickupMode(row.pickup_mode),
     customerName: customerNameFromRow(row),
     customerWaNumber: customerWaNumberFromRow(row),
-    address: row.address,
-    latitude: Number(row.latitude),
-    longitude: Number(row.longitude),
+    address: row.address ?? '',
+    latitude: row.latitude === null ? null : Number(row.latitude),
+    longitude: row.longitude === null ? null : Number(row.longitude),
     distanceKm: Number(row.distance_km),
     ongkir: Number(row.ongkir),
     normalOngkir: Number(row.normal_ongkir ?? row.ongkir),
-    pickupDate: String(row.pickup_date).slice(0, 10),
+    pickupDate: row.pickup_date ? String(row.pickup_date).slice(0, 10) : '',
     pickupTime: row.pickup_time
       ? String(row.pickup_time).slice(0, 5)
       : null,
@@ -75,18 +83,21 @@ function fromRow(row: PickupGroupRow): PickupGroup {
 }
 
 function toPayload(group: PickupGroup) {
+  const antarJemput = isAntarJemputMode(group.pickupMode);
+
   return {
     customer_id: group.customerId,
-    address: group.address.trim(),
-    latitude: group.latitude,
-    longitude: group.longitude,
-    distance_km: group.distanceKm,
-    ongkir: group.ongkir,
-    normal_ongkir: group.normalOngkir,
-    pickup_date: group.pickupDate,
-    pickup_time: group.pickupTime || null,
-    radius_override: group.radiusOverride,
-    override_note: group.overrideNote.trim(),
+    pickup_mode: group.pickupMode,
+    address: antarJemput ? group.address.trim() : null,
+    latitude: antarJemput ? group.latitude : null,
+    longitude: antarJemput ? group.longitude : null,
+    distance_km: antarJemput ? group.distanceKm : 0,
+    ongkir: antarJemput ? group.ongkir : 0,
+    normal_ongkir: antarJemput ? group.normalOngkir : 0,
+    pickup_date: antarJemput ? group.pickupDate : null,
+    pickup_time: antarJemput ? group.pickupTime || null : null,
+    radius_override: antarJemput ? group.radiusOverride : false,
+    override_note: antarJemput ? group.overrideNote.trim() : '',
     updated_at: new Date().toISOString(),
   };
 }
@@ -94,6 +105,7 @@ function toPayload(group: PickupGroup) {
 function assertValid(group: PickupGroup) {
   const validation = validatePickupGroup({
     customerId: group.customerId,
+    pickupMode: group.pickupMode,
     address: group.address,
     latitude: group.latitude,
     longitude: group.longitude,
@@ -119,6 +131,15 @@ function assertValid(group: PickupGroup) {
 
   if (!Number.isInteger(group.normalOngkir) || group.normalOngkir < 0) {
     throw new Error('Ongkir normal harus berupa angka bulat rupiah.');
+  }
+
+  if (
+    !isAntarJemputMode(group.pickupMode) &&
+    (group.distanceKm !== 0 || group.ongkir !== 0 || group.normalOngkir !== 0)
+  ) {
+    throw new Error(
+      'Grup pickup tanpa antar jemput harus memiliki jarak dan Ongkir 0.',
+    );
   }
 }
 

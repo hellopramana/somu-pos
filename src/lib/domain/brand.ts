@@ -217,13 +217,6 @@ export function validateBrandSettings(
     errors.originLongitude = 'Longitude harus berada di antara -180 dan 180.';
   }
 
-  validateNonNegative(
-    errors,
-    'maxShoeValue',
-    input.maxShoeValue,
-    'Batas nilai sepatu',
-  );
-
   return {
     valid: Object.keys(errors).length === 0,
     errors,

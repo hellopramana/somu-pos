@@ -15,6 +15,18 @@ export const EARTH_RADIUS_KM = 6371.0088;
 export const MAX_PICKUP_ADDRESS_LENGTH = 500;
 export const MAX_OVERRIDE_NOTE_LENGTH = 500;
 
+export const PICKUP_MODES = ['antar_jemput', 'tanpa_antar_jemput'] as const;
+
+export type PickupMode = (typeof PICKUP_MODES)[number];
+
+export const DEFAULT_PICKUP_MODE: PickupMode = 'tanpa_antar_jemput';
+export const ANTAR_JEMPUT_MODE: PickupMode = 'antar_jemput';
+export const TANPA_ANTAR_JEMPUT_MODE: PickupMode = 'tanpa_antar_jemput';
+
+export function isAntarJemputMode(mode: PickupMode): boolean {
+  return mode === ANTAR_JEMPUT_MODE;
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -141,9 +153,10 @@ export function calculateOngkir(input: OngkirInput): OngkirResult {
 
 export interface PickupGroupInput {
   customerId: string;
+  pickupMode: PickupMode;
   address: string;
-  latitude: number;
-  longitude: number;
+  latitude: number | null;
+  longitude: number | null;
   pickupDate: string;
   pickupTime: string | null;
   radiusOverride: boolean;
@@ -161,16 +174,7 @@ export interface PickupGroup extends PickupGroupInput {
   updatedAt?: string;
 }
 
-export interface PickupGroupDraft {
-  customerId: string;
-  address: string;
-  latitude: number | null;
-  longitude: number | null;
-  pickupDate: string;
-  pickupTime: string | null;
-  radiusOverride: boolean;
-  overrideNote: string;
-}
+export type PickupGroupDraft = PickupGroupInput;
 
 export type PickupGroupField = keyof PickupGroupDraft;
 
@@ -203,34 +207,40 @@ export function validatePickupGroup(
     errors.customerId = 'Pelanggan wajib dipilih.';
   }
 
-  const address = input.address.trim();
-  if (!address) {
-    errors.address = 'Alamat jemput wajib diisi.';
-  } else if (address.length > MAX_PICKUP_ADDRESS_LENGTH) {
-    errors.address = `Alamat jemput maksimal ${MAX_PICKUP_ADDRESS_LENGTH} karakter.`;
+  if (!(PICKUP_MODES as readonly string[]).includes(input.pickupMode)) {
+    errors.pickupMode = 'Mode antar jemput tidak valid.';
   }
 
-  if (!isValidCoordinate(input.latitude, input.longitude)) {
-    errors.latitude = 'Pilih lokasi alamat di peta terlebih dahulu.';
-  }
+  if (isAntarJemputMode(input.pickupMode)) {
+    const address = input.address.trim();
+    if (!address) {
+      errors.address = 'Alamat jemput wajib diisi.';
+    } else if (address.length > MAX_PICKUP_ADDRESS_LENGTH) {
+      errors.address = `Alamat jemput maksimal ${MAX_PICKUP_ADDRESS_LENGTH} karakter.`;
+    }
 
-  if (!isValidDateString(input.pickupDate)) {
-    errors.pickupDate = 'Tanggal jemput wajib diisi dengan format yang benar.';
-  }
+    if (!isValidCoordinate(input.latitude, input.longitude)) {
+      errors.latitude = 'Pilih lokasi alamat di peta terlebih dahulu.';
+    }
 
-  if (
-    input.pickupTime !== null &&
-    input.pickupTime.trim() !== '' &&
-    !TIME_PATTERN.test(input.pickupTime.trim())
-  ) {
-    errors.pickupTime = 'Jam jemput harus berformat HH:MM.';
-  }
+    if (!isValidDateString(input.pickupDate)) {
+      errors.pickupDate = 'Tanggal jemput wajib diisi dengan format yang benar.';
+    }
 
-  const note = input.overrideNote.trim();
-  if (input.radiusOverride && !note) {
-    errors.overrideNote = 'Catatan override wajib diisi.';
-  } else if (note.length > MAX_OVERRIDE_NOTE_LENGTH) {
-    errors.overrideNote = `Catatan override maksimal ${MAX_OVERRIDE_NOTE_LENGTH} karakter.`;
+    if (
+      input.pickupTime !== null &&
+      input.pickupTime.trim() !== '' &&
+      !TIME_PATTERN.test(input.pickupTime.trim())
+    ) {
+      errors.pickupTime = 'Jam jemput harus berformat HH:MM.';
+    }
+
+    const note = input.overrideNote.trim();
+    if (input.radiusOverride && !note) {
+      errors.overrideNote = 'Catatan override wajib diisi.';
+    } else if (note.length > MAX_OVERRIDE_NOTE_LENGTH) {
+      errors.overrideNote = `Catatan override maksimal ${MAX_OVERRIDE_NOTE_LENGTH} karakter.`;
+    }
   }
 
   return {
@@ -254,4 +264,24 @@ export function formatPickupSchedule(
 
   const time = pickupTime?.trim();
   return time ? `${dateLabel}, ${time}` : `${dateLabel} (jam belum diatur)`;
+}
+
+export function formatPickupGroupSchedule(
+  group: Pick<PickupGroup, 'pickupMode' | 'pickupDate' | 'pickupTime'>,
+): string {
+  if (!isAntarJemputMode(group.pickupMode)) {
+    return 'Tanpa antar jemput';
+  }
+
+  return formatPickupSchedule(group.pickupDate, group.pickupTime);
+}
+
+export function formatPickupGroupLocation(
+  group: Pick<PickupGroup, 'pickupMode' | 'address'>,
+): string {
+  if (!isAntarJemputMode(group.pickupMode)) {
+    return 'Tanpa antar jemput';
+  }
+
+  return group.address;
 }

@@ -1,5 +1,3 @@
-import { formatRupiah } from './service';
-
 export const ORDER_STATUSES = [
   'Baru',
   'Diproses',
@@ -49,7 +47,6 @@ export interface OrderIntakeDraft {
   brandModel: string;
   looseSole: boolean;
   initialCondition: string;
-  shoeValue: number;
   riskApproved: boolean;
   notes: string;
   estimatedCompletionDate: string;
@@ -60,7 +57,6 @@ export type OrderField = keyof OrderIntakeDraft;
 export interface OrderIntakeRules {
   rejectedMaterials: string[];
   noLooseSole: boolean;
-  maxShoeValue: number;
 }
 
 export interface OrderValidation {
@@ -208,21 +204,6 @@ export function validateOrderIntake(
     errors.initialCondition = 'Kondisi/kerusakan awal wajib diisi.';
   } else if (condition.length > MAX_ORDER_CONDITION_LENGTH) {
     errors.initialCondition = `Kondisi/kerusakan awal maksimal ${MAX_ORDER_CONDITION_LENGTH} karakter.`;
-  }
-
-  if (
-    typeof input.shoeValue !== 'number' ||
-    !Number.isFinite(input.shoeValue) ||
-    !Number.isInteger(input.shoeValue) ||
-    input.shoeValue < 0
-  ) {
-    errors.shoeValue = 'Nilai sepatu harus berupa angka bulat 0 atau lebih.';
-  } else if (
-    Number.isFinite(rules.maxShoeValue) &&
-    rules.maxShoeValue > 0 &&
-    input.shoeValue > rules.maxShoeValue
-  ) {
-    errors.shoeValue = `Nilai sepatu melebihi batas ${formatRupiah(rules.maxShoeValue)}.`;
   }
 
   if (!input.riskApproved) {

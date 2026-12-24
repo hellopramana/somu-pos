@@ -85,8 +85,6 @@ export function OrderIntakeFields({
     ]);
   }
 
-  const seemsUnlimited = settings.maxShoeValue <= 0;
-
   return (
     <>
       <div className="field">
@@ -234,70 +232,29 @@ export function OrderIntakeFields({
         ) : null}
       </div>
 
-      <div className="form-grid">
-        <div className="field">
-          <Label.Root
-            className="field__label"
-            htmlFor={`${idPrefix}-shoe-value`}
-          >
-            Nilai sepatu (Rp)
-          </Label.Root>
-          <input
-            id={`${idPrefix}-shoe-value`}
-            className="field__input"
-            type="number"
-            min="0"
-            step="1"
-            value={
-              Number.isFinite(values.shoeValue) ? String(values.shoeValue) : ''
-            }
-            placeholder="Misalnya 500000"
-            onChange={(event) =>
-              updateField(
-                'shoeValue',
-                event.target.value === ''
-                  ? Number.NaN
-                  : Number(event.target.value),
-              )
-            }
-            disabled={disabled}
-          />
-          {errors.shoeValue ? (
-            <p className="field__error" role="alert">
-              {errors.shoeValue}
-            </p>
-          ) : null}
-          <p className="form-hint">
-            {seemsUnlimited
-              ? 'Brand tidak menetapkan batas nilai sepatu.'
-              : `Batas Brand: ${formatRupiah(settings.maxShoeValue)}.`}
+      <div className="field">
+        <Label.Root className="field__label" htmlFor={`${idPrefix}-estimate`}>
+          Estimasi selesai
+        </Label.Root>
+        <input
+          id={`${idPrefix}-estimate`}
+          className="field__input"
+          type="date"
+          value={values.estimatedCompletionDate}
+          onChange={(event) => handleDateChange(event.target.value)}
+          disabled={disabled}
+        />
+        {errors.estimatedCompletionDate ? (
+          <p className="field__error" role="alert">
+            {errors.estimatedCompletionDate}
           </p>
-        </div>
-
-        <div className="field">
-          <Label.Root className="field__label" htmlFor={`${idPrefix}-estimate`}>
-            Estimasi selesai
-          </Label.Root>
-          <input
-            id={`${idPrefix}-estimate`}
-            className="field__input"
-            type="date"
-            value={values.estimatedCompletionDate}
-            onChange={(event) => handleDateChange(event.target.value)}
-            disabled={disabled}
-          />
-          {errors.estimatedCompletionDate ? (
-            <p className="field__error" role="alert">
-              {errors.estimatedCompletionDate}
-            </p>
-          ) : null}
-          <p className="form-hint">
-            Terisi otomatis dari tanggal hari ini (zona waktu Brand) ditambah
-            batas maksimum hari Layanan
-            {settings.rainSeasonEnabled ? ' dan 1 hari musim hujan' : ''}. Bisa
-            diedit manual.
-          </p>
-        </div>
+        ) : null}
+        <p className="form-hint">
+          Terisi otomatis dari tanggal hari ini (zona waktu Brand) ditambah
+          batas maksimum hari Layanan
+          {settings.rainSeasonEnabled ? ' dan 1 hari musim hujan' : ''}. Bisa
+          diedit manual.
+        </p>
       </div>
 
       <label className="checkbox-field" htmlFor={`${idPrefix}-risk-approved`}>
