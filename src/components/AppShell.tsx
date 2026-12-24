@@ -212,6 +212,7 @@ export function AppShell({
             <NewOrderManager
               settings={settings}
               onClose={() => setNewOrderOpen(false)}
+              onOpenOrder={openOrder}
             />
           ) : activePage === 'pengaturan' ? (
             <div className="settings-stack">

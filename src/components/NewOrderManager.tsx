@@ -54,6 +54,7 @@ import { OriginPicker, type OriginValue } from './OriginPicker';
 interface NewOrderManagerProps {
   settings: BrandSettings;
   onClose?: () => void;
+  onOpenOrder?: (orderId: string) => void;
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -91,7 +92,11 @@ function createPickupDraft(timezone: string): PickupGroupDraft {
   };
 }
 
-export function NewOrderManager({ settings, onClose }: NewOrderManagerProps) {
+export function NewOrderManager({
+  settings,
+  onClose,
+  onOpenOrder,
+}: NewOrderManagerProps) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(true);
@@ -263,17 +268,40 @@ export function NewOrderManager({ settings, onClose }: NewOrderManagerProps) {
     setCustomerErrors({});
     setSubmitError(null);
 
-    if (mode === 'new' && !pickupAddressTouched) {
-      setPickup((current) => {
-        const filled = fillPickupAddressWithDefault(
-          current,
-          newCustomer.defaultAddress,
-          { overwrite: true },
-        );
-        return { ...current, ...filled };
-      });
-      clearPickupErrors(['address', 'latitude', 'longitude']);
+    setPickup((current) => ({
+      ...current,
+      customerId:
+        mode === 'existing' ? (selectedCustomer?.id ?? '') : '',
+    }));
+
+    if (pickupAddressTouched) {
+      return;
     }
+
+    const defaultAddress =
+      mode === 'new'
+        ? newCustomer.defaultAddress
+        : selectedCustomer
+          ? defaultAddressForCustomer(selectedCustomer)
+          : '';
+
+    setPickup((current) => {
+      const filled = fillPickupAddressWithDefault(current, defaultAddress, {
+        overwrite: true,
+      });
+
+      if (filled === current) {
+        return {
+          ...current,
+          address: '',
+          latitude: null,
+          longitude: null,
+        };
+      }
+
+      return { ...current, ...filled };
+    });
+    clearPickupErrors(['address', 'latitude', 'longitude']);
   }
 
   function selectCustomer(customer: Customer) {
@@ -765,6 +793,15 @@ export function NewOrderManager({ settings, onClose }: NewOrderManagerProps) {
             >
               Tambah Order lain ke Grup pickup ini
             </button>
+            {onOpenOrder && createdOrder.id ? (
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                onClick={() => onOpenOrder(createdOrder.id!)}
+              >
+                Buka detail lengkap Order
+              </button>
+            ) : null}
             <button
               type="button"
               className="button button--ghost button--small"
@@ -828,7 +865,7 @@ export function NewOrderManager({ settings, onClose }: NewOrderManagerProps) {
           <h2>Order Baru</h2>
           <p>
             Isi Pelanggan, Alamat & jadwal jemput, lalu Detail Order dalam satu
-            halaman. Grup pickup dibuat otomatis saat disimpan.
+            halaman. Alamat, jadwal jemput, dan Order disimpan bersamaan.
           </p>
         </div>
 
@@ -1235,6 +1272,12 @@ export function NewOrderManager({ settings, onClose }: NewOrderManagerProps) {
                   </>
                 )}
               </div>
+
+              {!isOutOfRadius && pickup.radiusOverride ? (
+                <p className="form-hint">
+                  Alamat berada di dalam radius; override manual tidak dipakai.
+                </p>
+              ) : null}
 
               {isOutOfRadius ? (
                 <>
