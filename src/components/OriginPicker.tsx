@@ -19,6 +19,12 @@ interface OriginPickerProps {
   latitude: number | null;
   longitude: number | null;
   onChange: (next: OriginValue) => void;
+  idPrefix?: string;
+  searchLabel?: string;
+  searchPlaceholder?: string;
+  mapLabel?: string;
+  emptyHint?: string;
+  coordinatesLabel?: string;
 }
 
 const DEFAULT_CENTER: [number, number] = [-2.5489, 118.0149];
@@ -53,6 +59,12 @@ export function OriginPicker({
   latitude,
   longitude,
   onChange,
+  idPrefix = 'origin',
+  searchLabel = 'Cari alamat',
+  searchPlaceholder = 'Contoh: Jalan Contoh No. 1, Kota',
+  mapLabel = 'Peta Titik asal',
+  emptyHint = 'Klik peta, cari alamat, atau pakai lokasi saat ini untuk memilih Titik asal.',
+  coordinatesLabel = 'Koordinat terpilih',
 }: OriginPickerProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PhotonPlace[]>([]);
@@ -290,16 +302,16 @@ export function OriginPicker({
             void runSearch();
           }}
         >
-          <Label.Root className="field__label" htmlFor="origin-search">
-            Cari alamat
+          <Label.Root className="field__label" htmlFor={`${idPrefix}-search`}>
+            {searchLabel}
           </Label.Root>
           <div className="origin-picker__search-row">
             <input
-              id="origin-search"
+              id={`${idPrefix}-search`}
               className="field__input"
               type="text"
               value={query}
-              placeholder="Contoh: Jalan Contoh No. 1, Kota"
+              placeholder={searchPlaceholder}
               onChange={(event) => setQuery(event.target.value)}
               disabled={searching}
             />
@@ -348,13 +360,13 @@ export function OriginPicker({
       <div
         ref={mapContainerRef}
         className="origin-picker__map"
-        aria-label="Peta Titik asal"
+        aria-label={mapLabel}
       />
 
       <p className="origin-picker__coords">
         {coordinates
-          ? `Koordinat terpilih: ${coordinates[0].toFixed(6)}, ${coordinates[1].toFixed(6)}`
-          : 'Klik peta, cari alamat, atau pakai lokasi saat ini untuk memilih Titik asal.'}
+          ? `${coordinatesLabel}: ${coordinates[0].toFixed(6)}, ${coordinates[1].toFixed(6)}`
+          : emptyHint}
       </p>
     </div>
   );

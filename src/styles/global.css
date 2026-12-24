@@ -1125,3 +1125,72 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Antar-Jemput */
+.pickup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: 22px;
+  align-items: start;
+  max-width: 1180px;
+}
+
+.pickup-layout .settings-card {
+  max-width: none;
+}
+
+.pickup-layout .manager-form {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pickup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #fbfcfe;
+}
+
+.pickup-summary__title {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.pickup-summary .form-error,
+.pickup-summary .form-notice {
+  margin-top: 0;
+}
+
+.pickup-summary__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.pickup-summary__grid dt {
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.pickup-summary__grid dd {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.item-row__badge--warning {
+  background: #fff4e0;
+  color: #9a5b00;
+}
+
+@media (max-width: 980px) {
+  .pickup-layout {
+    grid-template-columns: 1fr;
+  }
+}

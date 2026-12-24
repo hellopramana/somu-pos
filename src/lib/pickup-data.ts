@@ -1,0 +1,160 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  validatePickupGroup,
+  type PickupGroup,
+} from './domain/pickup';
+
+interface EmbeddedCustomer {
+  name: string;
+}
+
+interface PickupGroupRow {
+  id: string;
+  customer_id: string;
+  address: string;
+  latitude: number | string;
+  longitude: number | string;
+  distance_km: number | string;
+  ongkir: number | string;
+  pickup_date: string;
+  pickup_time: string | null;
+  radius_override: boolean;
+  override_note: string | null;
+  created_at?: string;
+  updated_at?: string;
+  customers?: EmbeddedCustomer | EmbeddedCustomer[] | null;
+}
+
+function customerNameFromRow(row: PickupGroupRow): string | undefined {
+  const embedded = row.customers;
+
+  if (!embedded) {
+    return undefined;
+  }
+
+  if (Array.isArray(embedded)) {
+    return embedded[0]?.name;
+  }
+
+  return embedded.name;
+}
+
+function fromRow(row: PickupGroupRow): PickupGroup {
+  return {
+    id: row.id,
+    customerId: row.customer_id,
+    customerName: customerNameFromRow(row),
+    address: row.address,
+    latitude: Number(row.latitude),
+    longitude: Number(row.longitude),
+    distanceKm: Number(row.distance_km),
+    ongkir: Number(row.ongkir),
+    pickupDate: String(row.pickup_date).slice(0, 10),
+    pickupTime: row.pickup_time
+      ? String(row.pickup_time).slice(0, 5)
+      : null,
+    radiusOverride: row.radius_override,
+    overrideNote: row.override_note ?? '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toPayload(group: PickupGroup) {
+  return {
+    customer_id: group.customerId,
+    address: group.address.trim(),
+    latitude: group.latitude,
+    longitude: group.longitude,
+    distance_km: group.distanceKm,
+    ongkir: group.ongkir,
+    pickup_date: group.pickupDate,
+    pickup_time: group.pickupTime || null,
+    radius_override: group.radiusOverride,
+    override_note: group.overrideNote.trim(),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function assertValid(group: PickupGroup) {
+  const validation = validatePickupGroup({
+    customerId: group.customerId,
+    address: group.address,
+    latitude: group.latitude,
+    longitude: group.longitude,
+    pickupDate: group.pickupDate,
+    pickupTime: group.pickupTime,
+    radiusOverride: group.radiusOverride,
+    overrideNote: group.overrideNote,
+  });
+
+  if (!validation.valid) {
+    throw new Error(
+      Object.values(validation.errors)[0] ?? 'Grup pickup tidak valid.',
+    );
+  }
+
+  if (!Number.isInteger(group.distanceKm) || group.distanceKm < 0) {
+    throw new Error('Jarak Grup pickup harus berupa angka bulat km.');
+  }
+
+  if (!Number.isInteger(group.ongkir) || group.ongkir < 0) {
+    throw new Error('Ongkir harus berupa angka bulat rupiah.');
+  }
+}
+
+export async function fetchPickupGroups(
+  client: SupabaseClient,
+): Promise<PickupGroup[]> {
+  const { data, error } = await client
+    .from('pickup_groups')
+    .select('*, customers (name)')
+    .order('pickup_date', { ascending: true })
+    .order('pickup_time', { ascending: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return ((data ?? []) as PickupGroupRow[]).map(fromRow);
+}
+
+export async function createPickupGroup(
+  client: SupabaseClient,
+  group: PickupGroup,
+): Promise<PickupGroup> {
+  assertValid(group);
+
+  const { data, error } = await client
+    .from('pickup_groups')
+    .insert(toPayload(group))
+    .select('*, customers (name)')
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return fromRow(data as PickupGroupRow);
+}
+
+export async function updatePickupGroup(
+  client: SupabaseClient,
+  id: string,
+  group: PickupGroup,
+): Promise<PickupGroup> {
+  assertValid(group);
+
+  const { data, error } = await client
+    .from('pickup_groups')
+    .update(toPayload(group))
+    .eq('id', id)
+    .select('*, customers (name)')
+    .single();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return fromRow(data as PickupGroupRow);
+}

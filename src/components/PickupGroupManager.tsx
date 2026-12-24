@@ -1,0 +1,654 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as Label from '@radix-ui/react-label';
+import type { BrandSettings } from '../lib/domain/brand';
+import type { Customer } from '../lib/domain/customer';
+import {
+  MAX_OVERRIDE_NOTE_LENGTH,
+  MAX_PICKUP_ADDRESS_LENGTH,
+  calculateOngkir,
+  formatPickupSchedule,
+  isValidCoordinate,
+  validatePickupGroup,
+  type GeoPoint,
+  type PickupGroup,
+  type PickupGroupDraft,
+  type PickupGroupField,
+} from '../lib/domain/pickup';
+import { formatRupiah } from '../lib/domain/service';
+import {
+  describeLoadError,
+  isConfigError,
+  isNetworkError,
+} from '../lib/domain/sync';
+import { fetchCustomers } from '../lib/customer-data';
+import {
+  createPickupGroup,
+  fetchPickupGroups,
+  updatePickupGroup,
+} from '../lib/pickup-data';
+import { getSupabaseClient } from '../lib/supabase';
+import { OriginPicker, type OriginValue } from './OriginPicker';
+
+interface PickupGroupManagerProps {
+  settings: BrandSettings;
+}
+
+const EMPTY_DRAFT: PickupGroupDraft = {
+  customerId: '',
+  address: '',
+  latitude: null,
+  longitude: null,
+  pickupDate: '',
+  pickupTime: null,
+  radiusOverride: false,
+  overrideNote: '',
+};
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (isNetworkError(error) || isConfigError(error)) {
+    return describeLoadError(error);
+  }
+
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function sortGroups(groups: PickupGroup[]): PickupGroup[] {
+  return [...groups].sort((a, b) => {
+    const dateCompare = a.pickupDate.localeCompare(b.pickupDate);
+
+    if (dateCompare !== 0) {
+      return dateCompare;
+    }
+
+    return (a.pickupTime ?? '').localeCompare(b.pickupTime ?? '');
+  });
+}
+
+export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [groups, setGroups] = useState<PickupGroup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<PickupGroupDraft>(EMPTY_DRAFT);
+  const [errors, setErrors] = useState<Partial<Record<PickupGroupField, string>>>(
+    {},
+  );
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pickerResetKey, setPickerResetKey] = useState(0);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+
+    try {
+      const client = getSupabaseClient();
+      const [customerList, groupList] = await Promise.all([
+        fetchCustomers(client),
+        fetchPickupGroups(client),
+      ]);
+      setCustomers(customerList);
+      setGroups(sortGroups(groupList));
+    } catch (error) {
+      setLoadError(
+        errorMessage(error, 'Data Antar-Jemput gagal dimuat. Coba lagi.'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const origin = useMemo<GeoPoint | null>(() => {
+    if (
+      settings.originLatitude === null ||
+      settings.originLongitude === null ||
+      !isValidCoordinate(settings.originLatitude, settings.originLongitude)
+    ) {
+      return null;
+    }
+
+    return {
+      latitude: settings.originLatitude,
+      longitude: settings.originLongitude,
+    };
+  }, [settings.originLatitude, settings.originLongitude]);
+
+  const destination = useMemo<GeoPoint | null>(() => {
+    if (!isValidCoordinate(draft.latitude, draft.longitude)) {
+      return null;
+    }
+
+    return {
+      latitude: draft.latitude as number,
+      longitude: draft.longitude as number,
+    };
+  }, [draft.latitude, draft.longitude]);
+
+  const calculation = useMemo(() => {
+    if (!origin || !destination) {
+      return null;
+    }
+
+    return calculateOngkir({
+      origin,
+      destination,
+      rules: settings,
+      totalServicePrice: 0,
+      override: draft.radiusOverride,
+    });
+  }, [origin, destination, settings, draft.radiusOverride]);
+
+  function clearFieldError(field: PickupGroupField) {
+    setErrors((current) => {
+      if (!current[field]) {
+        return current;
+      }
+
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }
+
+  function updateField<K extends PickupGroupField>(
+    field: K,
+    value: PickupGroupDraft[K],
+  ) {
+    setDraft((current) => ({ ...current, [field]: value }));
+    clearFieldError(field);
+    setSubmitError(null);
+    setNotice(null);
+  }
+
+  function handleLocationChange(next: OriginValue) {
+    setDraft((current) => ({
+      ...current,
+      address: next.address,
+      latitude: next.latitude,
+      longitude: next.longitude,
+    }));
+    setErrors((current) => {
+      const nextErrors = { ...current };
+      delete nextErrors.address;
+      delete nextErrors.latitude;
+      delete nextErrors.longitude;
+      return nextErrors;
+    });
+    setSubmitError(null);
+    setNotice(null);
+  }
+
+  function handleOverrideChange(checked: boolean) {
+    setDraft((current) => ({
+      ...current,
+      radiusOverride: checked,
+      overrideNote: checked ? current.overrideNote : '',
+    }));
+    if (!checked) {
+      clearFieldError('overrideNote');
+    }
+    setSubmitError(null);
+    setNotice(null);
+  }
+
+  function resetForm() {
+    setDraft(EMPTY_DRAFT);
+    setErrors({});
+    setEditingId(null);
+    setSubmitError(null);
+    setPickerResetKey((current) => current + 1);
+  }
+
+  function startEdit(group: PickupGroup) {
+    if (!group.id) {
+      return;
+    }
+
+    setEditingId(group.id);
+    setDraft({
+      customerId: group.customerId,
+      address: group.address,
+      latitude: group.latitude,
+      longitude: group.longitude,
+      pickupDate: group.pickupDate,
+      pickupTime: group.pickupTime,
+      radiusOverride: group.radiusOverride,
+      overrideNote: group.overrideNote,
+    });
+    setErrors({});
+    setSubmitError(null);
+    setNotice(null);
+    setPickerResetKey((current) => current + 1);
+  }
+
+  function customerLabel(group: PickupGroup): string {
+    if (group.customerName) {
+      return group.customerName;
+    }
+
+    return (
+      customers.find((customer) => customer.id === group.customerId)?.name ??
+      'Pelanggan tidak diketahui'
+    );
+  }
+
+  async function handleSubmit(event: { preventDefault: () => void }) {
+    event.preventDefault();
+
+    const validation = validatePickupGroup(draft);
+    setErrors(validation.errors);
+
+    if (!validation.valid) {
+      setSubmitError('Periksa kembali isian yang ditandai.');
+      return;
+    }
+
+    if (
+      !calculation ||
+      draft.latitude === null ||
+      draft.longitude === null
+    ) {
+      setSubmitError(
+        'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
+      );
+      return;
+    }
+
+    if (calculation.status === 'out_of_radius') {
+      setSubmitError(
+        'Alamat berada di luar radius Brand. Centang override manual dan isi catatan untuk melanjutkan.',
+      );
+      return;
+    }
+
+    const trimmedTime = draft.pickupTime?.trim();
+    const payload: PickupGroup = {
+      id: editingId ?? undefined,
+      customerId: draft.customerId.trim(),
+      address: draft.address.trim(),
+      latitude: draft.latitude,
+      longitude: draft.longitude,
+      distanceKm: calculation.roundedKm,
+      ongkir: calculation.ongkir,
+      pickupDate: draft.pickupDate,
+      pickupTime: trimmedTime ? trimmedTime : null,
+      radiusOverride: draft.radiusOverride,
+      overrideNote: draft.overrideNote.trim(),
+    };
+
+    setSaving(true);
+    setSubmitError(null);
+    setNotice(null);
+
+    try {
+      const client = getSupabaseClient();
+
+      if (editingId) {
+        const saved = await updatePickupGroup(client, editingId, payload);
+        setGroups((current) =>
+          sortGroups(
+            current.map((item) => (item.id === saved.id ? saved : item)),
+          ),
+        );
+        setNotice('Grup pickup tersimpan.');
+      } else {
+        const saved = await createPickupGroup(client, payload);
+        setGroups((current) => sortGroups([...current, saved]));
+        setNotice('Grup pickup ditambahkan.');
+      }
+
+      setDraft(EMPTY_DRAFT);
+      setErrors({});
+      setEditingId(null);
+      setPickerResetKey((current) => current + 1);
+    } catch (error) {
+      setSubmitError(
+        errorMessage(error, 'Gagal menyimpan Grup pickup. Coba lagi.'),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="pickup-layout">
+      <section className="settings-card">
+        <div className="settings-card__header">
+          <h2>Daftar Grup pickup</h2>
+          <p>
+            Grup pickup menautkan jadwal jemput, alamat, jarak, dan Ongkir untuk
+            satu Pelanggan.
+          </p>
+        </div>
+
+        {loadError ? (
+          <div className="form-error manager-error" role="alert">
+            <p>{loadError}</p>
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => void loadData()}
+              disabled={loading}
+            >
+              Coba lagi
+            </button>
+          </div>
+        ) : null}
+
+        {submitError ? (
+          <p className="form-error" role="alert">
+            {submitError}
+          </p>
+        ) : null}
+
+        {notice ? (
+          <p className="form-notice" role="status">
+            {notice}
+          </p>
+        ) : null}
+
+        {loading ? (
+          <p className="form-hint" role="status">
+            Memuat Grup pickup...
+          </p>
+        ) : groups.length === 0 ? (
+          <p className="manager-empty">
+            Belum ada Grup pickup. Buat Grup pickup melalui formulir di samping.
+          </p>
+        ) : (
+          <ul className="item-list">
+            {groups.map((group) => (
+              <li key={group.id ?? group.customerId} className="item-row">
+                <div className="item-row__main">
+                  <div className="item-row__title">
+                    {customerLabel(group)}
+                    {group.radiusOverride ? (
+                      <span className="item-row__badge item-row__badge--warning">
+                        Override radius
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="item-row__meta">
+                    Jadwal jemput:{' '}
+                    {formatPickupSchedule(group.pickupDate, group.pickupTime)}
+                  </p>
+                  <p className="item-row__description">{group.address}</p>
+                  <p className="item-row__meta">
+                    Jarak {group.distanceKm} km · Ongkir{' '}
+                    {formatRupiah(group.ongkir)}
+                  </p>
+                  {group.radiusOverride && group.overrideNote ? (
+                    <p className="item-row__description">
+                      Catatan override: {group.overrideNote}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="item-row__actions">
+                  <button
+                    type="button"
+                    className="button button--ghost button--small"
+                    onClick={() => startEdit(group)}
+                    disabled={saving || !group.id}
+                  >
+                    Ubah
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="settings-card">
+        <div className="settings-card__header">
+          <h2>{editingId ? 'Ubah Grup pickup' : 'Buat Grup pickup'}</h2>
+          <p>
+            Pilih Pelanggan, cari alamat lewat Photon atau taruh pin di peta,
+            lalu atur jadwal jemput.
+          </p>
+        </div>
+
+        <form className="manager-form pickup-form" onSubmit={handleSubmit} noValidate>
+          <div className="field">
+            <Label.Root className="field__label" htmlFor="pickup-customer">
+              Pelanggan
+            </Label.Root>
+            <select
+              id="pickup-customer"
+              className="field__input"
+              value={draft.customerId}
+              onChange={(event) => updateField('customerId', event.target.value)}
+              disabled={saving || loading}
+            >
+              <option value="">Pilih Pelanggan</option>
+              {customers.map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name} — {customer.waNumber}
+                </option>
+              ))}
+            </select>
+            {errors.customerId ? (
+              <p className="field__error" role="alert">
+                {errors.customerId}
+              </p>
+            ) : null}
+            {!loading && !loadError && customers.length === 0 ? (
+              <p className="form-hint">
+                Belum ada Pelanggan. Tambahkan Pelanggan di halaman Pelanggan.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="field">
+            <Label.Root className="field__label" htmlFor="pickup-address">
+              Alamat jemput
+            </Label.Root>
+            <input
+              id="pickup-address"
+              className="field__input"
+              type="text"
+              maxLength={MAX_PICKUP_ADDRESS_LENGTH}
+              value={draft.address}
+              placeholder="Hasil pencarian atau ketik alamat manual"
+              onChange={(event) => updateField('address', event.target.value)}
+              disabled={saving}
+            />
+            {errors.address ? (
+              <p className="field__error" role="alert">
+                {errors.address}
+              </p>
+            ) : null}
+            <p className="form-hint">
+              Alamat snapshot yang disimpan di Grup pickup.
+            </p>
+          </div>
+
+          <OriginPicker
+            key={pickerResetKey}
+            address={draft.address}
+            latitude={draft.latitude}
+            longitude={draft.longitude}
+            onChange={handleLocationChange}
+            idPrefix="pickup"
+            searchLabel="Cari alamat jemput"
+            searchPlaceholder="Contoh: Jalan Contoh No. 1, Kuta"
+            mapLabel="Peta alamat jemput"
+            emptyHint="Cari alamat, klik peta, atau pakai lokasi saat ini untuk menaruh pin alamat jemput."
+            coordinatesLabel="Koordinat alamat"
+          />
+
+          {errors.latitude ? (
+            <p className="field__error" role="alert">
+              {errors.latitude}
+            </p>
+          ) : null}
+
+          <div className="form-grid">
+            <div className="field">
+              <Label.Root className="field__label" htmlFor="pickup-date">
+                Tanggal jemput
+              </Label.Root>
+              <input
+                id="pickup-date"
+                className="field__input"
+                type="date"
+                value={draft.pickupDate}
+                onChange={(event) =>
+                  updateField('pickupDate', event.target.value)
+                }
+                disabled={saving}
+              />
+              {errors.pickupDate ? (
+                <p className="field__error" role="alert">
+                  {errors.pickupDate}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="field">
+              <Label.Root className="field__label" htmlFor="pickup-time">
+                Jam jemput (opsional)
+              </Label.Root>
+              <input
+                id="pickup-time"
+                className="field__input"
+                type="time"
+                value={draft.pickupTime ?? ''}
+                onChange={(event) =>
+                  updateField('pickupTime', event.target.value || null)
+                }
+                disabled={saving}
+              />
+              {errors.pickupTime ? (
+                <p className="field__error" role="alert">
+                  {errors.pickupTime}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="pickup-summary" aria-live="polite">
+            <p className="pickup-summary__title">Perhitungan Ongkir</p>
+            {!origin ? (
+              <p className="form-hint">
+                Titik asal Brand belum diatur. Lengkapi di halaman Pengaturan.
+              </p>
+            ) : !calculation ? (
+              <p className="form-hint">
+                Cari alamat atau taruh pin di peta untuk menghitung jarak dan
+                Ongkir.
+              </p>
+            ) : calculation.status === 'out_of_radius' ? (
+              <p className="form-error" role="alert">
+                Alamat di luar radius {settings.courierRadiusKm} km (jarak{' '}
+                {calculation.roundedKm} km). Centang override manual dan isi
+                catatan untuk melanjutkan.
+              </p>
+            ) : (
+              <>
+                <dl className="pickup-summary__grid">
+                  <div>
+                    <dt>Jarak</dt>
+                    <dd>{calculation.roundedKm} km</dd>
+                  </div>
+                  <div>
+                    <dt>Ongkir</dt>
+                    <dd>
+                      {calculation.freeShipping
+                        ? 'Gratis ongkir'
+                        : formatRupiah(calculation.ongkir)}
+                    </dd>
+                  </div>
+                </dl>
+                {calculation.outOfRadius ? (
+                  <p className="form-notice">
+                    Alamat di luar radius {settings.courierRadiusKm} km dan
+                    diizinkan lewat override manual.
+                  </p>
+                ) : null}
+                <p className="form-hint">
+                  Jarak garis lurus {calculation.distanceKm.toFixed(2)} km,
+                  dibulatkan ke atas menjadi {calculation.roundedKm} km.
+                </p>
+              </>
+            )}
+          </div>
+
+          <label className="checkbox-field" htmlFor="pickup-override">
+            <input
+              id="pickup-override"
+              type="checkbox"
+              checked={draft.radiusOverride}
+              onChange={(event) => handleOverrideChange(event.target.checked)}
+              disabled={saving}
+            />
+            <span>
+              <span className="checkbox-field__title">
+                Override manual radius
+              </span>
+              <span className="checkbox-field__hint">
+                Izinkan alamat di luar radius {settings.courierRadiusKm} km
+                dengan catatan.
+              </span>
+            </span>
+          </label>
+
+          {draft.radiusOverride ? (
+            <div className="field">
+              <Label.Root className="field__label" htmlFor="pickup-override-note">
+                Catatan override
+              </Label.Root>
+              <textarea
+                id="pickup-override-note"
+                className="field__textarea"
+                rows={2}
+                maxLength={MAX_OVERRIDE_NOTE_LENGTH}
+                value={draft.overrideNote}
+                placeholder="Alasan mengizinkan alamat di luar radius."
+                onChange={(event) =>
+                  updateField('overrideNote', event.target.value)
+                }
+                disabled={saving}
+              />
+              {errors.overrideNote ? (
+                <p className="field__error" role="alert">
+                  {errors.overrideNote}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="manager-form__actions">
+            {editingId ? (
+              <button
+                type="button"
+                className="button button--ghost button--small"
+                onClick={resetForm}
+                disabled={saving}
+              >
+                Batal
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              className="button button--primary button--small"
+              disabled={saving}
+            >
+              {saving
+                ? 'Menyimpan...'
+                : editingId
+                  ? 'Simpan perubahan'
+                  : 'Tambah Grup pickup'}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
