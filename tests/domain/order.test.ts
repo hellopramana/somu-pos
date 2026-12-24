@@ -6,12 +6,23 @@ import {
   defaultEstimatedCompletionDate,
   filterOrders,
   formatOrderId,
+  isBillableOrder,
   localDateInTimeZone,
   validateOrderIntake,
   type Order,
   type OrderIntakeDraft,
   type OrderIntakeRules,
 } from '../../src/lib/domain/order';
+
+describe('isBillableOrder', () => {
+  it('mengecualikan Order Dibatalkan dari perhitungan tagihan', () => {
+    expect(isBillableOrder({ status: 'Baru' })).toBe(true);
+    expect(isBillableOrder({ status: 'Diproses' })).toBe(true);
+    expect(isBillableOrder({ status: 'Siap Diambil / Diantar' })).toBe(true);
+    expect(isBillableOrder({ status: 'Selesai' })).toBe(true);
+    expect(isBillableOrder({ status: 'Dibatalkan' })).toBe(false);
+  });
+});
 
 const VALID_DRAFT: OrderIntakeDraft = {
   serviceId: 'service-1',

@@ -283,6 +283,10 @@ export function calculateGroupBilling(
   };
 }
 
+export function isBillableOrder(order: Pick<Order, 'status'>): boolean {
+  return order.status !== 'Dibatalkan';
+}
+
 export interface OrderFilters {
   query?: string;
   status?: OrderStatus | '';

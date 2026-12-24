@@ -5,6 +5,7 @@ import {
   ORDER_STATUSES,
   filterOrders,
   formatOrderDate,
+  isBillableOrder,
   formatOrderHistoryTime,
   formatRewashWarrantyDeadline,
   lastCompletedAt,
@@ -191,13 +192,15 @@ export function OrderManager({ settings }: OrderManagerProps) {
         continue;
       }
 
-      const totalServicePrice = groupOrders.reduce(
-        (sum, order) =>
-          Number.isFinite(order.servicePrice) && order.servicePrice > 0
-            ? sum + order.servicePrice
-            : sum,
-        0,
-      );
+      const totalServicePrice = groupOrders
+        .filter(isBillableOrder)
+        .reduce(
+          (sum, order) =>
+            Number.isFinite(order.servicePrice) && order.servicePrice > 0
+              ? sum + order.servicePrice
+              : sum,
+          0,
+        );
 
       map.set(groupId, {
         totalServicePrice,
@@ -342,6 +345,18 @@ export function OrderManager({ settings }: OrderManagerProps) {
         validation.note,
       );
       applyUpdatedOrder(updated);
+      const billing = await recalculatePickupGroupOngkir(
+        client,
+        updated.pickupGroupId,
+        settings.freeShippingMin,
+      );
+      setGroups((current) =>
+        current.map((group) =>
+          group.id === updated.pickupGroupId
+            ? { ...group, ongkir: billing.ongkir }
+            : group,
+        ),
+      );
       setStatusNote('');
       setNotice('Status order diperbarui.');
       await loadHistory(selectedOrder.id);

@@ -379,7 +379,8 @@ export async function recalculatePickupGroupOngkir(
   const ordersResult = await client
     .from('orders')
     .select('service_price')
-    .eq('pickup_group_id', pickupGroupId);
+    .eq('pickup_group_id', pickupGroupId)
+    .neq('status', 'Dibatalkan');
 
   if (ordersResult.error) {
     throw new Error(ordersResult.error.message);

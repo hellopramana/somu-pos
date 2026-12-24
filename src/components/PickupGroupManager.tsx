@@ -3,6 +3,7 @@ import * as Label from '@radix-ui/react-label';
 import type { BrandSettings } from '../lib/domain/brand';
 import type { Customer } from '../lib/domain/customer';
 import {
+  isBillableOrder,
   localDateInTimeZone,
   type Order,
   type OrderIntakeDraft,
@@ -193,6 +194,10 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     const pricesByGroup = new Map<string, number[]>();
 
     for (const order of orders) {
+      if (!isBillableOrder(order)) {
+        continue;
+      }
+
       const list = pricesByGroup.get(order.pickupGroupId) ?? [];
       list.push(order.servicePrice);
       pricesByGroup.set(order.pickupGroupId, list);
