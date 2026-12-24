@@ -36,6 +36,10 @@ _Avoid_: Delivery fee, shipping
 Tanggal Order diharapkan selesai, dihitung dari estimasi Layanan dan dapat diubah manual.
 _Avoid_: Deadline, due date
 
+**Foto Order**:
+Foto kondisi sepatu sebelum (before) dan sesudah (after) dikerjakan; enam sisi per tahap.
+_Avoid_: Foto pelanggan
+
 **Status order**:
 Salah satu dari `Baru`, `Diproses`, `Siap Diambil / Diantar`, `Selesai`, `Dibatalkan`.
 _Avoid_: Tahap, state

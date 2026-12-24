@@ -156,19 +156,17 @@ export async function uploadOrderPhoto(
   const existing = existingResult.data
     ? fromRow(existingResult.data as OrderPhotoRow)
     : null;
-  const path =
-    existing?.storagePath ??
-    buildOrderPhotoPath({
-      orderId: input.orderId,
-      stage: input.stage,
-      label: input.label,
-      mimeType: input.file.type,
-      uniqueSuffix: input.uniqueSuffix?.trim() || createUniqueSuffix(),
-    });
+  const path = buildOrderPhotoPath({
+    orderId: input.orderId,
+    stage: input.stage,
+    label: input.label,
+    mimeType: input.file.type,
+    uniqueSuffix: input.uniqueSuffix?.trim() || createUniqueSuffix(),
+  });
   const bucket = client.storage.from(ORDER_PHOTOS_BUCKET);
   const { error: uploadError } = await bucket.upload(path, input.file, {
     cacheControl: '3600',
-    upsert: Boolean(existing),
+    upsert: false,
     contentType: input.file.type,
   });
 
@@ -195,11 +193,12 @@ export async function uploadOrderPhoto(
     .single();
 
   if (error) {
-    if (!existing) {
-      await bucket.remove([path]).catch(() => undefined);
-    }
-
+    await bucket.remove([path]).catch(() => undefined);
     throw new Error(error.message);
+  }
+
+  if (existing && existing.storagePath !== path) {
+    await bucket.remove([existing.storagePath]).catch(() => undefined);
   }
 
   const { data: signed, error: signedError } = await bucket.createSignedUrl(
@@ -225,6 +224,14 @@ export async function deleteOrderPhoto(
     throw new Error('Foto Order tidak ditemukan.');
   }
 
+  const { error: removeError } = await client.storage
+    .from(ORDER_PHOTOS_BUCKET)
+    .remove([photo.storagePath]);
+
+  if (removeError) {
+    throw new Error(removeError.message);
+  }
+
   const { error } = await client
     .from('order_photos')
     .delete()
@@ -232,13 +239,5 @@ export async function deleteOrderPhoto(
 
   if (error) {
     throw new Error(error.message);
-  }
-
-  const { error: removeError } = await client.storage
-    .from(ORDER_PHOTOS_BUCKET)
-    .remove([photo.storagePath]);
-
-  if (removeError) {
-    throw new Error(removeError.message);
   }
 }
