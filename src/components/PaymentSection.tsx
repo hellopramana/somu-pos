@@ -53,17 +53,6 @@ export function PaymentSection({
                 <dt>Sisa tagihan</dt>
                 <dd>{formatRupiah(summary.sisaTagihan)}</dd>
               </div>
-              <div>
-                <dt>Status pembayaran</dt>
-                <dd>
-                  <span
-                    className="item-row__badge payment-status"
-                    data-status={summary.status}
-                  >
-                    {summary.status}
-                  </span>
-                </dd>
-              </div>
             </dl>
           </>
         ) : (
