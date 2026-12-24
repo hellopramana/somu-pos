@@ -90,6 +90,36 @@ describe('perhitungan Ongkir', () => {
     });
   });
 
+  it('tetap memakai tarif km pertama untuk jarak di bawah base_km', () => {
+    const result = calculateOngkir({
+      origin: ORIGIN,
+      destination: pointNorth(1.1),
+      rules: RULES,
+    });
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      roundedKm: 2,
+      ongkir: 10000,
+      freeShipping: false,
+    });
+  });
+
+  it('membebaskan Ongkir saat batas gratis nol', () => {
+    const result = calculateOngkir({
+      origin: ORIGIN,
+      destination: pointNorth(4.9),
+      rules: { ...RULES, freeShippingMin: 0 },
+      totalServicePrice: 0,
+    });
+
+    expect(result).toMatchObject({
+      status: 'ok',
+      ongkir: 0,
+      freeShipping: true,
+    });
+  });
+
   it('menambah tarif per km untuk km di atas base_km', () => {
     expect(
       calculateOngkir({

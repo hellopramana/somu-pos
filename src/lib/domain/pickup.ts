@@ -117,8 +117,7 @@ export function calculateOngkir(input: OngkirInput): OngkirResult {
     return { status: 'out_of_radius', distanceKm, roundedKm };
   }
 
-  const freeShipping =
-    rules.freeShippingMin > 0 && totalServicePrice >= rules.freeShippingMin;
+  const freeShipping = totalServicePrice >= rules.freeShippingMin;
 
   let ongkir = 0;
 

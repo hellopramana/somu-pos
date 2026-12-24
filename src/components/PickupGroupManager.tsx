@@ -144,6 +144,10 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     });
   }, [origin, destination, settings, draft.radiusOverride]);
 
+  const isOutOfRadius =
+    calculation?.status === 'out_of_radius' ||
+    (calculation?.status === 'ok' && calculation.outOfRadius);
+
   function clearFieldError(field: PickupGroupField) {
     setErrors((current) => {
       if (!current[field]) {
@@ -241,7 +245,11 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   async function handleSubmit(event: { preventDefault: () => void }) {
     event.preventDefault();
 
-    const validation = validatePickupGroup(draft);
+    const validation = validatePickupGroup({
+      ...draft,
+      radiusOverride: draft.radiusOverride && isOutOfRadius,
+      overrideNote: isOutOfRadius ? draft.overrideNote : '',
+    });
     setErrors(validation.errors);
 
     if (!validation.valid) {
@@ -249,10 +257,18 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       return;
     }
 
+    const existing = editingId
+      ? (groups.find((group) => group.id === editingId) ?? null)
+      : null;
+    const addressUnchanged =
+      existing !== null &&
+      existing.address.trim() === draft.address.trim() &&
+      existing.latitude === draft.latitude &&
+      existing.longitude === draft.longitude;
+
     if (
-      !calculation ||
-      draft.latitude === null ||
-      draft.longitude === null
+      !addressUnchanged &&
+      (!calculation || draft.latitude === null || draft.longitude === null)
     ) {
       setSubmitError(
         'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
@@ -260,26 +276,58 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       return;
     }
 
-    if (calculation.status === 'out_of_radius') {
+    if (!addressUnchanged && calculation?.status === 'out_of_radius') {
       setSubmitError(
         'Alamat berada di luar radius Brand. Centang override manual dan isi catatan untuk melanjutkan.',
       );
       return;
     }
 
+    if (!addressUnchanged && calculation?.status === 'ok' && calculation.outOfRadius && draft.radiusOverride) {
+      const confirmed = window.confirm(
+        `Alamat berada di luar radius ${settings.courierRadiusKm} km. Tetap lanjutkan dengan override manual?`,
+      );
+      if (!confirmed) {
+        return;
+      }
+    }
+
+    let distanceKm: number;
+    let ongkir: number;
+
+    if (addressUnchanged && existing) {
+      distanceKm = existing.distanceKm;
+      ongkir = existing.ongkir;
+    } else if (calculation && calculation.status === 'ok') {
+      distanceKm = calculation.roundedKm;
+      ongkir = calculation.ongkir;
+    } else {
+      setSubmitError(
+        'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
+      );
+      return;
+    }
+
+    const useRadiusOverride =
+      !addressUnchanged && isOutOfRadius && draft.radiusOverride;
     const trimmedTime = draft.pickupTime?.trim();
     const payload: PickupGroup = {
       id: editingId ?? undefined,
       customerId: draft.customerId.trim(),
       address: draft.address.trim(),
-      latitude: draft.latitude,
-      longitude: draft.longitude,
-      distanceKm: calculation.roundedKm,
-      ongkir: calculation.ongkir,
+      latitude: draft.latitude as number,
+      longitude: draft.longitude as number,
+      distanceKm,
+      ongkir,
       pickupDate: draft.pickupDate,
       pickupTime: trimmedTime ? trimmedTime : null,
-      radiusOverride: draft.radiusOverride,
-      overrideNote: draft.overrideNote.trim(),
+      radiusOverride: addressUnchanged && existing ? existing.radiusOverride : useRadiusOverride,
+      overrideNote:
+        addressUnchanged && existing
+          ? existing.overrideNote
+          : useRadiusOverride
+            ? draft.overrideNote.trim()
+            : '',
     };
 
     setSaving(true);
@@ -580,26 +628,28 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
             )}
           </div>
 
-          <label className="checkbox-field" htmlFor="pickup-override">
-            <input
-              id="pickup-override"
-              type="checkbox"
-              checked={draft.radiusOverride}
-              onChange={(event) => handleOverrideChange(event.target.checked)}
-              disabled={saving}
-            />
-            <span>
-              <span className="checkbox-field__title">
-                Override manual radius
-              </span>
-              <span className="checkbox-field__hint">
-                Izinkan alamat di luar radius {settings.courierRadiusKm} km
-                dengan catatan.
-              </span>
-            </span>
-          </label>
+          {isOutOfRadius ? (
+            <>
+              <label className="checkbox-field" htmlFor="pickup-override">
+                <input
+                  id="pickup-override"
+                  type="checkbox"
+                  checked={draft.radiusOverride}
+                  onChange={(event) => handleOverrideChange(event.target.checked)}
+                  disabled={saving}
+                />
+                <span>
+                  <span className="checkbox-field__title">
+                    Override manual radius
+                  </span>
+                  <span className="checkbox-field__hint">
+                    Izinkan alamat di luar radius {settings.courierRadiusKm} km
+                    dengan catatan.
+                  </span>
+                </span>
+              </label>
 
-          {draft.radiusOverride ? (
+              {draft.radiusOverride ? (
             <div className="field">
               <Label.Root className="field__label" htmlFor="pickup-override-note">
                 Catatan override
@@ -622,6 +672,8 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
                 </p>
               ) : null}
             </div>
+              ) : null}
+            </>
           ) : null}
 
           <div className="manager-form__actions">
