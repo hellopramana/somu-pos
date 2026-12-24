@@ -38,6 +38,7 @@ export interface Order {
   status: OrderStatus;
   rewash?: boolean;
   customerName?: string;
+  customerWaNumber?: string;
   createdAt?: string;
   updatedAt?: string;
 }

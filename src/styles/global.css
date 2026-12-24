@@ -1711,3 +1711,31 @@ button {
     grid-template-columns: 1fr;
   }
 }
+
+/* Pesan WhatsApp */
+.wa-message .form-error,
+.wa-message .form-notice {
+  margin-top: 0;
+}
+
+.wa-message__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.wa-message__actions .button {
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .wa-message__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wa-message__actions .button {
+    width: 100%;
+  }
+}

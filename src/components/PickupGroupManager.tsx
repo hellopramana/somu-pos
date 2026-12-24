@@ -30,6 +30,7 @@ import {
   type PickupGroupField,
 } from '../lib/domain/pickup';
 import { formatRupiah, type Service } from '../lib/domain/service';
+import { buildPickupGroupWaData } from '../lib/domain/wa-message';
 import {
   describeLoadError,
   isConfigError,
@@ -55,6 +56,7 @@ import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
 import { OriginPicker, type OriginValue } from './OriginPicker';
 import { PaymentForm } from './PaymentForm';
+import { WaMessagePanel } from './WaMessagePanel';
 
 interface PickupGroupManagerProps {
   settings: BrandSettings;
@@ -254,6 +256,38 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     () => localDateInTimeZone(new Date(), settings.timezone),
     [settings.timezone],
   );
+  const selectedGroupOrders = useMemo(
+    () =>
+      selectedGroupId === null
+        ? []
+        : orders.filter((order) => order.pickupGroupId === selectedGroupId),
+    [orders, selectedGroupId],
+  );
+  const selectedGroupWaData = useMemo(() => {
+    if (!selectedGroup) {
+      return null;
+    }
+
+    const customer =
+      selectedGroup.customerName ??
+      customers.find((item) => item.id === selectedGroup.customerId)?.name ??
+      null;
+
+    return buildPickupGroupWaData({
+      customerName: customer,
+      orders: selectedGroupOrders.map((order) => ({
+        id: order.id,
+        serviceName: order.serviceName,
+        estimatedCompletionDate: order.estimatedCompletionDate,
+      })),
+      totalTagihan: selectedSummary?.totalTagihan ?? null,
+    });
+  }, [selectedGroup, selectedGroupOrders, selectedSummary, customers]);
+  const selectedGroupWaNumber = selectedGroup
+    ? (selectedGroup.customerWaNumber ??
+      customers.find((item) => item.id === selectedGroup.customerId)?.waNumber ??
+      null)
+    : null;
 
   const orderGroup =
     orderGroupId === null
@@ -813,6 +847,13 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
                 </div>
               </dl>
             </>
+          ) : null}
+
+          {selectedGroupWaData ? (
+            <WaMessagePanel
+              data={selectedGroupWaData}
+              waNumber={selectedGroupWaNumber}
+            />
           ) : null}
 
           <section className="customer-history">

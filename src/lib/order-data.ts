@@ -13,6 +13,7 @@ import {
 
 interface EmbeddedCustomer {
   name: string;
+  wa_number?: string;
 }
 
 interface EmbeddedPickupGroup {
@@ -44,7 +45,7 @@ interface OrderRow {
 }
 
 const ORDER_SELECT =
-  '*, pickup_groups (id, normal_ongkir, ongkir, pickup_date, customers (name))';
+  '*, pickup_groups (id, normal_ongkir, ongkir, pickup_date, customers (name, wa_number))';
 
 function groupFromRow(
   row: OrderRow,
@@ -58,14 +59,26 @@ function groupFromRow(
   return Array.isArray(embedded) ? (embedded[0] ?? null) : embedded;
 }
 
-function customerNameFromGroup(group: EmbeddedPickupGroup | null): string | undefined {
+function customerFromGroup(
+  group: EmbeddedPickupGroup | null,
+): EmbeddedCustomer | null {
   const embedded = group?.customers;
 
   if (!embedded) {
-    return undefined;
+    return null;
   }
 
-  return Array.isArray(embedded) ? embedded[0]?.name : embedded.name;
+  return Array.isArray(embedded) ? (embedded[0] ?? null) : embedded;
+}
+
+function customerNameFromGroup(group: EmbeddedPickupGroup | null): string | undefined {
+  return customerFromGroup(group)?.name;
+}
+
+function customerWaNumberFromGroup(
+  group: EmbeddedPickupGroup | null,
+): string | undefined {
+  return customerFromGroup(group)?.wa_number;
 }
 
 function toOrderStatus(value: string): OrderStatus {
@@ -93,6 +106,7 @@ function fromRow(row: OrderRow): Order {
     status: toOrderStatus(row.status),
     rewash: Boolean(row.rewash),
     customerName: customerNameFromGroup(group),
+    customerWaNumber: customerWaNumberFromGroup(group),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

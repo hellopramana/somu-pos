@@ -22,6 +22,7 @@ import {
   type PickupGroup,
 } from '../lib/domain/pickup';
 import { formatRupiah, type Service } from '../lib/domain/service';
+import { buildOrderWaData } from '../lib/domain/wa-message';
 import {
   describeLoadError,
   isConfigError,
@@ -40,6 +41,7 @@ import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
 import { OrderPhotoManager } from './OrderPhotoManager';
+import { WaMessagePanel } from './WaMessagePanel';
 
 interface OrderManagerProps {
   settings: BrandSettings;
@@ -167,12 +169,15 @@ export function OrderManager({
 
   const enrichedOrders = useMemo(
     () =>
-      orders.map((order) => ({
-        ...order,
-        customerName:
-          order.customerName ??
-          groupById.get(order.pickupGroupId)?.customerName,
-      })),
+      orders.map((order) => {
+        const group = groupById.get(order.pickupGroupId);
+
+        return {
+          ...order,
+          customerName: order.customerName ?? group?.customerName,
+          customerWaNumber: order.customerWaNumber ?? group?.customerWaNumber,
+        };
+      }),
     [orders, groupById],
   );
 
@@ -434,6 +439,22 @@ export function OrderManager({
   const warrantyDeadlineLabel = lastCompleted
     ? formatRewashWarrantyDeadline(lastCompleted, settings.timezone)
     : null;
+  const selectedWaData = useMemo(() => {
+    if (!selectedOrder) {
+      return null;
+    }
+
+    return buildOrderWaData({
+      customerName:
+        selectedOrder.customerName ??
+        groupById.get(selectedOrder.pickupGroupId)?.customerName ??
+        null,
+      orderId: selectedOrder.id ?? null,
+      serviceName: selectedOrder.serviceName,
+      totalTagihan: selectedBilling?.totalTagihan ?? null,
+      estimatedCompletionDate: selectedOrder.estimatedCompletionDate,
+    });
+  }, [selectedOrder, selectedBilling, groupById]);
 
   function historyChangeLabel(entry: OrderHistoryEntry): string {
     if (entry.changeType === 'rewash') {
@@ -712,6 +733,13 @@ export function OrderManager({
                 </dd>
               </div>
             </dl>
+
+            {selectedWaData ? (
+              <WaMessagePanel
+                data={selectedWaData}
+                waNumber={selectedOrder.customerWaNumber ?? null}
+              />
+            ) : null}
 
             <section className="customer-history">
               <h3>Ubah Status order</h3>

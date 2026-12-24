@@ -153,6 +153,7 @@ export interface PickupGroupInput {
 export interface PickupGroup extends PickupGroupInput {
   id?: string;
   customerName?: string;
+  customerWaNumber?: string;
   distanceKm: number;
   ongkir: number;
   normalOngkir: number;

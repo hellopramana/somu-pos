@@ -6,6 +6,7 @@ import {
 
 interface EmbeddedCustomer {
   name: string;
+  wa_number?: string;
 }
 
 interface PickupGroupRow {
@@ -26,18 +27,28 @@ interface PickupGroupRow {
   customers?: EmbeddedCustomer | EmbeddedCustomer[] | null;
 }
 
-function customerNameFromRow(row: PickupGroupRow): string | undefined {
+function embeddedCustomerFromRow(
+  row: PickupGroupRow,
+): EmbeddedCustomer | null {
   const embedded = row.customers;
 
   if (!embedded) {
-    return undefined;
+    return null;
   }
 
   if (Array.isArray(embedded)) {
-    return embedded[0]?.name;
+    return embedded[0] ?? null;
   }
 
-  return embedded.name;
+  return embedded;
+}
+
+function customerNameFromRow(row: PickupGroupRow): string | undefined {
+  return embeddedCustomerFromRow(row)?.name;
+}
+
+function customerWaNumberFromRow(row: PickupGroupRow): string | undefined {
+  return embeddedCustomerFromRow(row)?.wa_number;
 }
 
 function fromRow(row: PickupGroupRow): PickupGroup {
@@ -45,6 +56,7 @@ function fromRow(row: PickupGroupRow): PickupGroup {
     id: row.id,
     customerId: row.customer_id,
     customerName: customerNameFromRow(row),
+    customerWaNumber: customerWaNumberFromRow(row),
     address: row.address,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
@@ -115,7 +127,7 @@ export async function fetchPickupGroups(
 ): Promise<PickupGroup[]> {
   const { data, error } = await client
     .from('pickup_groups')
-    .select('*, customers (name)')
+    .select('*, customers (name, wa_number)')
     .order('pickup_date', { ascending: true })
     .order('pickup_time', { ascending: true });
 
@@ -135,7 +147,7 @@ export async function createPickupGroup(
   const { data, error } = await client
     .from('pickup_groups')
     .insert(toPayload(group))
-    .select('*, customers (name)')
+    .select('*, customers (name, wa_number)')
     .single();
 
   if (error) {
@@ -156,7 +168,7 @@ export async function updatePickupGroup(
     .from('pickup_groups')
     .update(toPayload(group))
     .eq('id', id)
-    .select('*, customers (name)')
+    .select('*, customers (name, wa_number)')
     .single();
 
   if (error) {
