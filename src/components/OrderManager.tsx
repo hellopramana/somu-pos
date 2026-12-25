@@ -1,11 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Label from '@radix-ui/react-label';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CalendarIcon,
+  CaretSortIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Cross1Icon,
+  Cross2Icon,
+  DotsHorizontalIcon,
+  MagnifyingGlassIcon,
+  MixerHorizontalIcon,
   Pencil1Icon,
+  PlusIcon,
   TrashIcon,
 } from '@radix-ui/react-icons';
 import type { BrandSettings } from '../lib/domain/brand';
@@ -36,6 +54,7 @@ import {
   filterOrderTableRows,
   formatOrderPickupCell,
   normalizeOrderTablePageSize,
+  orderCreatedDate,
   orderTableSortValue,
   packageBadgeLabel,
   paginateOrderTableRows,
@@ -52,7 +71,11 @@ import {
   type PaymentDraft,
 } from '../lib/domain/payment';
 import { formatOrderPromoSnapshot } from '../lib/domain/order-pricing';
-import type { PickupGroup } from '../lib/domain/pickup';
+import {
+  formatPickupGroupSchedule,
+  isAntarJemputMode,
+  type PickupGroup,
+} from '../lib/domain/pickup';
 import {
   formatRupiah,
   serviceKindLabel,
@@ -149,6 +172,243 @@ function OrderSortHeader({
         )
       ) : null}
     </button>
+  );
+}
+
+function customerInitials(name: string | undefined): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+
+  if (parts.length === 0) {
+    return '?';
+  }
+
+  const first = parts[0]?.[0] ?? '';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+
+  return `${first}${last}`.toUpperCase() || '?';
+}
+
+function formatEntryDate(
+  createdAt: string | undefined,
+  timezone: string,
+): string {
+  const date = orderCreatedDate(createdAt, timezone);
+  return date ? formatOrderDate(date) : '';
+}
+
+function ToolbarPopover({
+  label,
+  icon,
+  active = false,
+  align = 'left',
+  ariaLabel,
+  children,
+}: {
+  label: string;
+  icon?: ReactNode;
+  active?: boolean;
+  align?: 'left' | 'right';
+  ariaLabel?: string;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div className="order-toolbar__popover" ref={rootRef}>
+      <button
+        type="button"
+        className={`order-chip${active ? ' order-chip--active' : ''}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={ariaLabel ?? label}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {icon ? (
+          <span className="order-chip__icon" aria-hidden="true">
+            {icon}
+          </span>
+        ) : null}
+        <span className="order-chip__label">{label}</span>
+        <ChevronDownIcon className="order-chip__chevron" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div
+          className={`order-popover order-popover--${align}`}
+          role="dialog"
+          aria-label={ariaLabel ?? label}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FilterChip({
+  label,
+  onRemove,
+}: {
+  label: string;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="order-filter-chip">
+      <span>{label}</span>
+      <button
+        type="button"
+        className="order-filter-chip__remove"
+        aria-label={`Lepas filter ${label}`}
+        onClick={onRemove}
+      >
+        <Cross2Icon aria-hidden="true" />
+      </button>
+    </span>
+  );
+}
+
+function OrderRowMenu({
+  order,
+  deleting,
+  onDelete,
+}: {
+  order: Order;
+  deleting: boolean;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+
+      if (
+        menuRef.current?.contains(target) ||
+        buttonRef.current?.contains(target)
+      ) {
+        return;
+      }
+
+      setOpen(false);
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    }
+
+    function closeMenu() {
+      setOpen(false);
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('resize', closeMenu);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', closeMenu, true);
+      window.removeEventListener('resize', closeMenu);
+    };
+  }, [open]);
+
+  function toggleMenu(event: ReactMouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+
+    if (!open && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const menuWidth = 168;
+      const menuHeight = 56;
+      const left = Math.min(
+        Math.max(rect.right, menuWidth + 8),
+        window.innerWidth - 8,
+      );
+      const top = Math.min(
+        rect.bottom + 6,
+        window.innerHeight - menuHeight - 8,
+      );
+
+      setPosition({ top, left });
+    }
+
+    setOpen((current) => !current);
+  }
+
+  return (
+    <div
+      className="order-row-menu"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        className="order-row-menu__trigger"
+        aria-label={`Aksi untuk Order ${order.id ?? ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={toggleMenu}
+        disabled={!order.id || deleting}
+      >
+        <DotsHorizontalIcon aria-hidden="true" />
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          className="order-row-menu__menu"
+          role="menu"
+          style={{ top: position.top, left: position.left }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="order-row-menu__item order-row-menu__item--danger"
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
+          >
+            <TrashIcon aria-hidden="true" />
+            {deleting ? 'Menghapus...' : 'Hapus'}
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -756,145 +1016,266 @@ export function OrderManager({
   const hasActiveFilters = Boolean(
     query.trim() || statusFilter || dateFrom || dateTo,
   );
+  const currentSortLabel =
+    ORDER_TABLE_SORT_OPTIONS.find(
+      (option) =>
+        orderTableSortValue(sort) === `${option.key}:${option.direction}`,
+    )?.label ?? 'Urutkan';
+  const isDefaultSort =
+    sort.key === DEFAULT_ORDER_TABLE_SORT.key &&
+    sort.direction === DEFAULT_ORDER_TABLE_SORT.direction;
   const isEditing = Boolean(selectedOrder && editingOrder);
   const showPageMessages = !selectedOrder;
 
   return (
     <div className="order-page">
-      <section className="settings-card">
-        <div className="settings-card__header section-header-row">
-          <div>
-            <h2>Daftar Order</h2>
-            <p>
-              Cari Order berdasarkan ID Order, nama Pelanggan, nomor WA, atau
-              Layanan. Saring Status order dan rentang tanggal Order masuk
-              (mengikuti zona waktu Brand), lalu klik baris atau Detail untuk
-              membuka detail Order.
-            </p>
-          </div>
-          {onNewOrder ? (
-            <button
-              type="button"
-              className="button button--primary button--small"
-              onClick={onNewOrder}
-            >
-              Order baru
-            </button>
-          ) : null}
+      <header className="order-page__header">
+        <div className="order-page__heading">
+          <p className="order-page__kicker">Order</p>
+          <h2 className="order-page__title">Daftar Order</h2>
+          <p className="order-page__subtitle">
+            Cari dan kelola semua Order, saring berdasarkan Status order atau
+            tanggal masuk, lalu buka detail untuk mengubah status, foto, dan
+            pembayaran.
+          </p>
         </div>
-
-        {showPageMessages && actionError ? (
-          <p className="form-error order-page__message" role="alert">
-            {actionError}
-          </p>
+        {onNewOrder ? (
+          <button
+            type="button"
+            className="button button--primary order-page__new"
+            onClick={onNewOrder}
+          >
+            <PlusIcon className="button__icon" aria-hidden="true" />
+            Order baru
+          </button>
         ) : null}
+      </header>
 
-        {showPageMessages && notice ? (
-          <p className="form-notice order-page__message" role="status">
-            {notice}
-          </p>
-        ) : null}
+      {showPageMessages && actionError ? (
+        <p className="form-error order-page__message" role="alert">
+          {actionError}
+        </p>
+      ) : null}
 
-        <div className="order-filters">
-          <div className="field order-filters__search">
-            <Label.Root className="field__label" htmlFor="order-search">
-              Cari Order
-            </Label.Root>
+      {showPageMessages && notice ? (
+        <p className="form-notice order-page__message" role="status">
+          {notice}
+        </p>
+      ) : null}
+
+      <section className="order-card">
+        <div className="order-toolbar">
+          <div className="order-search">
+            <MagnifyingGlassIcon
+              className="order-search__icon"
+              aria-hidden="true"
+            />
             <input
               id="order-search"
-              className="field__input"
+              className="order-search__input"
               type="search"
               value={query}
               placeholder="Cari ID Order, nama Pelanggan, nomor WA, atau Layanan"
+              aria-label="Cari Order"
               onChange={(event) => setQuery(event.target.value)}
               disabled={loading || Boolean(loadError)}
             />
+            {query ? (
+              <button
+                type="button"
+                className="order-search__clear"
+                aria-label="Hapus pencarian"
+                onClick={() => setQuery('')}
+                disabled={loading || Boolean(loadError)}
+              >
+                <Cross2Icon aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
 
-          <div className="field order-filters__status">
-            <Label.Root className="field__label" htmlFor="order-status-filter">
-              Filter Status order
-            </Label.Root>
-            <select
-              id="order-status-filter"
-              className="field__input"
-              value={statusFilter}
-              onChange={(event) =>
-                setStatusFilter(event.target.value as OrderStatus | '')
-              }
-              disabled={loading || Boolean(loadError)}
+          <div className="order-toolbar__controls">
+            <ToolbarPopover
+              label={statusFilter ? `Status: ${statusFilter}` : 'Status order'}
+              icon={<MixerHorizontalIcon />}
+              active={Boolean(statusFilter)}
+              ariaLabel="Filter Status order"
             >
-              <option value="">Semua status</option>
-              {ORDER_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="field order-filters__date">
-            <Label.Root className="field__label" htmlFor="order-date-from">
-              Tanggal masuk dari
-            </Label.Root>
-            <input
-              id="order-date-from"
-              className="field__input"
-              type="date"
-              value={dateFrom}
-              max={dateTo || undefined}
-              onChange={(event) => setDateFrom(event.target.value)}
-              disabled={loading || Boolean(loadError)}
-            />
-          </div>
-
-          <div className="field order-filters__date">
-            <Label.Root className="field__label" htmlFor="order-date-to">
-              Sampai tanggal
-            </Label.Root>
-            <input
-              id="order-date-to"
-              className="field__input"
-              type="date"
-              value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(event) => setDateTo(event.target.value)}
-              disabled={loading || Boolean(loadError)}
-            />
-          </div>
-
-          <div className="field order-filters__sort">
-            <Label.Root className="field__label" htmlFor="order-sort">
-              Urutkan
-            </Label.Root>
-            <select
-              id="order-sort"
-              className="field__input"
-              value={orderTableSortValue(sort)}
-              onChange={(event) => handleSortOptionChange(event.target.value)}
-              disabled={loading || Boolean(loadError)}
-            >
-              {ORDER_TABLE_SORT_OPTIONS.map((option) => (
-                <option
-                  key={`${option.key}:${option.direction}`}
-                  value={`${option.key}:${option.direction}`}
+              {(close) => (
+                <div
+                  className="order-popover__list"
+                  role="group"
+                  aria-label="Pilih Status order"
                 >
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
+                  <button
+                    type="button"
+                    className={`order-popover__option${
+                      statusFilter === '' ? ' order-popover__option--active' : ''
+                    }`}
+                    onClick={() => {
+                      setStatusFilter('');
+                      close();
+                    }}
+                  >
+                    Semua status
+                  </button>
+                  {ORDER_STATUSES.map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      className={`order-popover__option${
+                        statusFilter === status
+                          ? ' order-popover__option--active'
+                          : ''
+                      }`}
+                      onClick={() => {
+                        setStatusFilter(status);
+                        close();
+                      }}
+                    >
+                      <span className="order-status" data-status={status}>
+                        {status}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </ToolbarPopover>
 
-          {hasActiveFilters ? (
+            <ToolbarPopover
+              label={
+                dateFrom || dateTo
+                  ? `Tanggal masuk: ${
+                      dateFrom ? formatOrderDate(dateFrom) : '…'
+                    } – ${dateTo ? formatOrderDate(dateTo) : '…'}`
+                  : 'Tanggal masuk'
+              }
+              icon={<CalendarIcon />}
+              active={Boolean(dateFrom || dateTo)}
+              ariaLabel="Filter rentang Tanggal masuk"
+            >
+              {() => (
+                <div className="order-popover__fields">
+                  <label className="field" htmlFor="order-date-from">
+                    <span className="field__label">Dari tanggal</span>
+                    <input
+                      id="order-date-from"
+                      className="field__input"
+                      type="date"
+                      value={dateFrom}
+                      max={dateTo || undefined}
+                      onChange={(event) => setDateFrom(event.target.value)}
+                      disabled={loading || Boolean(loadError)}
+                    />
+                  </label>
+                  <label className="field" htmlFor="order-date-to">
+                    <span className="field__label">Sampai tanggal</span>
+                    <input
+                      id="order-date-to"
+                      className="field__input"
+                      type="date"
+                      value={dateTo}
+                      min={dateFrom || undefined}
+                      onChange={(event) => setDateTo(event.target.value)}
+                      disabled={loading || Boolean(loadError)}
+                    />
+                  </label>
+                  {dateFrom || dateTo ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      onClick={() => {
+                        setDateFrom('');
+                        setDateTo('');
+                      }}
+                    >
+                      Hapus tanggal
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </ToolbarPopover>
+
+            <ToolbarPopover
+              label="Urutkan"
+              icon={<CaretSortIcon />}
+              active={!isDefaultSort}
+              align="right"
+              ariaLabel={`Urutkan Order, saat ini ${currentSortLabel}`}
+            >
+              {(close) => (
+                <div
+                  className="order-popover__list"
+                  role="group"
+                  aria-label="Pilih urutan Order"
+                >
+                  {ORDER_TABLE_SORT_OPTIONS.map((option) => {
+                    const value = `${option.key}:${option.direction}`;
+                    const active = orderTableSortValue(sort) === value;
+
+                    return (
+                      <button
+                        key={value}
+                        type="button"
+                        className={`order-popover__option${
+                          active ? ' order-popover__option--active' : ''
+                        }`}
+                        onClick={() => {
+                          handleSortOptionChange(value);
+                          close();
+                        }}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </ToolbarPopover>
+          </div>
+        </div>
+
+        {hasActiveFilters ? (
+          <div className="order-active-filters">
+            {query.trim() ? (
+              <FilterChip
+                label={`Cari: ${query.trim()}`}
+                onRemove={() => setQuery('')}
+              />
+            ) : null}
+            {statusFilter ? (
+              <FilterChip
+                label={`Status: ${statusFilter}`}
+                onRemove={() => setStatusFilter('')}
+              />
+            ) : null}
+            {dateFrom ? (
+              <FilterChip
+                label={`Masuk dari ${formatOrderDate(dateFrom)}`}
+                onRemove={() => setDateFrom('')}
+              />
+            ) : null}
+            {dateTo ? (
+              <FilterChip
+                label={`Masuk sampai ${formatOrderDate(dateTo)}`}
+                onRemove={() => setDateTo('')}
+              />
+            ) : null}
             <button
               type="button"
-              className="button button--ghost button--small order-filters__reset"
+              className="order-active-filters__reset"
               onClick={resetFilters}
               disabled={loading || Boolean(loadError)}
             >
               Atur ulang filter
             </button>
-          ) : null}
+          </div>
+        ) : null}
+
+        <div className="order-table-header">
+          <h3>Semua Order</h3>
+          <span className="order-table-header__count">
+            {pagination.totalRows} Order
+          </span>
         </div>
 
         {loadError ? (
@@ -929,7 +1310,7 @@ export function OrderManager({
               <table className="order-table">
                 <thead>
                   <tr>
-                    <th scope="col">{ORDER_TABLE_COLUMN_LABELS.id}</th>
+                    <th scope="col">Order</th>
                     <th
                       scope="col"
                       aria-sort={sortHeaderAriaSort(sort, 'customerName')}
@@ -971,7 +1352,9 @@ export function OrderManager({
                     <th scope="col" className="order-table__number">
                       {ORDER_TABLE_COLUMN_LABELS.totalTagihan}
                     </th>
-                    <th scope="col">{ORDER_TABLE_COLUMN_LABELS.actions}</th>
+                    <th scope="col" className="order-table__actions">
+                      {ORDER_TABLE_COLUMN_LABELS.actions}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -979,6 +1362,13 @@ export function OrderManager({
                     const group = groupById.get(order.pickupGroupId);
                     const billing = billingByGroup.get(order.pickupGroupId);
                     const paketBadge = packageBadgeLabel(order.serviceKind);
+                    const entryDate = formatEntryDate(
+                      order.createdAt,
+                      settings.timezone,
+                    );
+                    const hasPickup = group
+                      ? isAntarJemputMode(group.pickupMode)
+                      : false;
 
                     return (
                       <tr
@@ -990,20 +1380,33 @@ export function OrderManager({
                           <span className="order-table__id">
                             {order.id ?? '-'}
                           </span>
-                        </td>
-                        <td>
-                          <span className="order-table__customer">
-                            {order.customerName || 'Pelanggan tidak diketahui'}
-                          </span>
-                          {order.customerWaNumber ? (
-                            <span className="order-table__sub">
-                              {order.customerWaNumber}
-                            </span>
+                          {entryDate ? (
+                            <span className="order-table__sub">{entryDate}</span>
                           ) : null}
                         </td>
                         <td>
+                          <div className="order-customer">
+                            <span className="order-avatar" aria-hidden="true">
+                              {customerInitials(order.customerName)}
+                            </span>
+                            <span className="order-customer__text">
+                              <span className="order-table__customer">
+                                {order.customerName ||
+                                  'Pelanggan tidak diketahui'}
+                              </span>
+                              {order.customerWaNumber ? (
+                                <span className="order-table__sub">
+                                  {order.customerWaNumber}
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
                           <div className="order-table__badges">
-                            <span>{order.serviceName}</span>
+                            <span className="order-table__service">
+                              {order.serviceName}
+                            </span>
                             {paketBadge ? (
                               <span className="item-row__badge item-row__badge--warning">
                                 {paketBadge}
@@ -1012,7 +1415,29 @@ export function OrderManager({
                           </div>
                         </td>
                         <td className="order-table__pickup">
-                          {formatOrderPickupCell(group)}
+                          {group ? (
+                            hasPickup ? (
+                              <>
+                                <span
+                                  className="order-table__pickup-address"
+                                  title={group.address}
+                                >
+                                  {group.address || '-'}
+                                </span>
+                                <span className="order-table__sub">
+                                  {formatPickupGroupSchedule(group)}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="order-table__pickup-none">
+                                Tanpa antar jemput
+                              </span>
+                            )
+                          ) : (
+                            <span className="order-table__pickup-none">
+                              Grup pickup tidak ditemukan
+                            </span>
+                          )}
                         </td>
                         <td className="order-table__date">
                           {formatOrderDate(order.estimatedCompletionDate)}
@@ -1032,14 +1457,14 @@ export function OrderManager({
                             ) : null}
                           </div>
                         </td>
-                        <td className="order-table__number">
+                        <td className="order-table__number order-table__total">
                           {billing ? formatRupiah(billing.totalTagihan) : '-'}
                         </td>
                         <td className="order-table__actions">
                           <div className="order-table__actions-inner">
                             <button
                               type="button"
-                              className="button button--ghost button--small"
+                              className="order-table__detail"
                               onClick={(event) => {
                                 event.stopPropagation();
                                 selectOrder(order);
@@ -1048,19 +1473,11 @@ export function OrderManager({
                             >
                               Detail
                             </button>
-                            <button
-                              type="button"
-                              className="button button--ghost button--small button--danger"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                void handleDeleteOrder(order);
-                              }}
-                              disabled={!order.id || deletingId === order.id}
-                            >
-                              {deletingId === order.id
-                                ? 'Menghapus...'
-                                : 'Hapus'}
-                            </button>
+                            <OrderRowMenu
+                              order={order}
+                              deleting={deletingId === order.id}
+                              onDelete={() => void handleDeleteOrder(order)}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -1071,12 +1488,15 @@ export function OrderManager({
             </div>
 
             <div className="order-pagination">
-              <p className="form-hint">
+              <p className="order-pagination__summary">
                 Menampilkan {pagination.startRow}–{pagination.endRow} dari{' '}
                 {pagination.totalRows} Order
               </p>
               <div className="order-pagination__controls">
-                <label className="order-pagination__size" htmlFor="order-page-size">
+                <label
+                  className="order-pagination__size"
+                  htmlFor="order-page-size"
+                >
                   <span>Baris per halaman</span>
                   <select
                     id="order-page-size"
@@ -1100,9 +1520,15 @@ export function OrderManager({
                   <button
                     type="button"
                     className="button button--ghost button--small"
-                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                    onClick={() =>
+                      setPage((current) => Math.max(1, current - 1))
+                    }
                     disabled={pagination.page <= 1}
                   >
+                    <ChevronLeftIcon
+                      className="button__icon"
+                      aria-hidden="true"
+                    />
                     Sebelumnya
                   </button>
                   <span className="order-pagination__page-label">
@@ -1119,6 +1545,10 @@ export function OrderManager({
                     disabled={pagination.page >= pagination.totalPages}
                   >
                     Berikutnya
+                    <ChevronRightIcon
+                      className="button__icon"
+                      aria-hidden="true"
+                    />
                   </button>
                 </div>
               </div>
@@ -1140,7 +1570,7 @@ export function OrderManager({
             >
               <div className="order-modal__header">
                 <Dialog.Title className="order-modal__title">
-                  <span>{selectedOrder.id}</span>
+                  <span className="order-modal__id">{selectedOrder.id}</span>
                   <span
                     className="item-row__badge order-status"
                     data-status={selectedOrder.status}
