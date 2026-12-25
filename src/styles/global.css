@@ -1564,7 +1564,7 @@ button {
 }
 
 .order-filter-chip__remove:hover {
-  background: rgba(31, 79, 216, 0.14);
+  background: var(--color-primary-soft);
 }
 
 .order-filter-chip__remove svg {
