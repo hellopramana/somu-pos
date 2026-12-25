@@ -165,6 +165,8 @@ export interface EditOrderPayloadInput {
   groupOrders: Array<Pick<Order, 'id' | 'status' | 'finalPrice'>>;
   editedOrderId: string;
   freeShippingMin: number;
+  pickupUnchanged?: boolean;
+  existingGroup?: PickupGroup;
   now?: Date;
   timezone?: string;
 }
@@ -739,61 +741,108 @@ export function buildEditOrderPayload(
     customerId: input.customerId,
   });
   const antarJemput = isAntarJemputMode(pickup.pickupMode);
-  const pickupPricingBase = calculateEditPickupPricing({
-    pickup,
-    origin: input.origin,
-    rules: input.rules,
-    totalServicePrice: 0,
-  });
+  const preservedGroup =
+    input.pickupUnchanged === true && input.existingGroup
+      ? input.existingGroup
+      : null;
+  let pickupPricingBase: EditPickupPricing;
 
-  if (antarJemput) {
-    if (pickupPricingBase.status === 'missing_origin') {
-      throw new Error(
-        'Titik asal Brand belum diatur. Lengkapi di halaman Pengaturan.',
-      );
-    }
+  if (preservedGroup) {
+    pickupPricingBase = {
+      status: antarJemput ? 'ok' : 'tanpa_antar_jemput',
+      distanceKm: preservedGroup.distanceKm,
+      rawDistanceKm: preservedGroup.distanceKm,
+      ongkir: 0,
+      normalOngkir: preservedGroup.normalOngkir,
+      freeShipping: false,
+      outOfRadius: preservedGroup.radiusOverride,
+      useOverride: preservedGroup.radiusOverride,
+      overrideNote: preservedGroup.radiusOverride
+        ? preservedGroup.overrideNote
+        : '',
+    };
+  } else {
+    pickupPricingBase = calculateEditPickupPricing({
+      pickup,
+      origin: input.origin,
+      rules: input.rules,
+      totalServicePrice: 0,
+    });
 
-    if (pickupPricingBase.status === 'missing_location') {
-      throw new Error(
-        'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
-      );
-    }
+    if (antarJemput) {
+      if (pickupPricingBase.status === 'missing_origin') {
+        throw new Error(
+          'Titik asal Brand belum diatur. Lengkapi di halaman Pengaturan.',
+        );
+      }
 
-    if (pickupPricingBase.status === 'out_of_radius') {
-      throw new Error(
-        'Alamat berada di luar radius Brand. Centang override manual dan isi catatan untuk melanjutkan.',
-      );
-    }
+      if (pickupPricingBase.status === 'missing_location') {
+        throw new Error(
+          'Pilih alamat di peta untuk menghitung jarak dan Ongkir.',
+        );
+      }
 
-    if (pickupPricingBase.status !== 'ok') {
-      throw new Error('Jarak dan Ongkir gagal dihitung. Coba lagi.');
+      if (pickupPricingBase.status === 'out_of_radius') {
+        throw new Error(
+          'Alamat berada di luar radius Brand. Centang override manual dan isi catatan untuk melanjutkan.',
+        );
+      }
+
+      if (pickupPricingBase.status !== 'ok') {
+        throw new Error('Jarak dan Ongkir gagal dihitung. Coba lagi.');
+      }
     }
   }
 
-  const normalOngkir = antarJemput ? pickupPricingBase.normalOngkir : 0;
+  const normalOngkir = preservedGroup
+    ? preservedGroup.normalOngkir
+    : antarJemput
+      ? pickupPricingBase.normalOngkir
+      : 0;
   const billing = recalculateEditedOrderGroupBilling({
     orders: input.groupOrders,
     editedOrderId: input.editedOrderId,
     editedFinalPrice: pricing.snapshot.finalPrice,
-    pickupMode: pickup.pickupMode,
+    pickupMode: preservedGroup
+      ? preservedGroup.pickupMode
+      : pickup.pickupMode,
     normalOngkir,
     freeShippingMin: input.freeShippingMin,
   });
-  const useOverride = antarJemput ? pickupPricingBase.useOverride : false;
-  const group: PickupGroup = {
-    customerId: pickup.customerId,
-    pickupMode: pickup.pickupMode,
-    address: antarJemput ? pickup.address : '',
-    latitude: antarJemput ? pickup.latitude : null,
-    longitude: antarJemput ? pickup.longitude : null,
-    distanceKm: antarJemput ? pickupPricingBase.distanceKm : 0,
-    ongkir: antarJemput ? billing.ongkir : 0,
-    normalOngkir: antarJemput ? normalOngkir : 0,
-    pickupDate: antarJemput ? pickup.pickupDate : '',
-    pickupTime: antarJemput ? pickup.pickupTime : null,
-    radiusOverride: useOverride,
-    overrideNote: useOverride ? pickup.overrideNote : '',
-  };
+  const useOverride = preservedGroup
+    ? preservedGroup.radiusOverride
+    : antarJemput
+      ? pickupPricingBase.useOverride
+      : false;
+  const group: PickupGroup = preservedGroup
+    ? {
+        customerId: pickup.customerId,
+        pickupMode: preservedGroup.pickupMode,
+        address: preservedGroup.address,
+        latitude: preservedGroup.latitude,
+        longitude: preservedGroup.longitude,
+        distanceKm: preservedGroup.distanceKm,
+        ongkir: antarJemput ? billing.ongkir : 0,
+        normalOngkir: preservedGroup.normalOngkir,
+        pickupDate: preservedGroup.pickupDate,
+        pickupTime: preservedGroup.pickupTime,
+        radiusOverride: preservedGroup.radiusOverride,
+        overrideNote: preservedGroup.overrideNote,
+      }
+    : {
+        customerId: pickup.customerId,
+        pickupMode: pickup.pickupMode,
+        address: antarJemput ? pickup.address : '',
+        latitude: antarJemput ? pickup.latitude : null,
+        longitude: antarJemput ? pickup.longitude : null,
+        distanceKm: antarJemput ? pickupPricingBase.distanceKm : 0,
+        ongkir: antarJemput ? billing.ongkir : 0,
+        normalOngkir: antarJemput ? normalOngkir : 0,
+        pickupDate: antarJemput ? pickup.pickupDate : '',
+        pickupTime: antarJemput ? pickup.pickupTime : null,
+        radiusOverride: useOverride,
+        overrideNote: useOverride ? pickup.overrideNote : '',
+      };
   const order: EditOrderOrderPayload = {
     serviceName: service.name.trim(),
     servicePrice: service.price,

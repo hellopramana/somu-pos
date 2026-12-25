@@ -79,6 +79,23 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+function pickupDraftsEqual(
+  a: PickupGroupDraft,
+  b: PickupGroupDraft,
+): boolean {
+  return (
+    a.customerId === b.customerId &&
+    a.pickupMode === b.pickupMode &&
+    a.address === b.address &&
+    a.latitude === b.latitude &&
+    a.longitude === b.longitude &&
+    a.pickupDate === b.pickupDate &&
+    a.pickupTime === b.pickupTime &&
+    a.radiusOverride === b.radiusOverride &&
+    a.overrideNote === b.overrideNote
+  );
+}
+
 function pickupDraftFromGroup(group: PickupGroup): PickupGroupDraft {
   return {
     customerId: group.customerId,
@@ -436,6 +453,10 @@ export function OrderEditForm({
       customerId: selectedCustomerId,
     };
     const normalizedForPricing = normalizeEditPickupDraft(pickupForSubmitBase);
+    const pickupChanged = !pickupDraftsEqual(
+      normalizedForPricing,
+      normalizeEditPickupDraft(pickupDraftFromGroup(group)),
+    );
     const previewPricing = calculateEditPickupPricing({
       pickup: normalizedForPricing,
       origin,
@@ -444,11 +465,14 @@ export function OrderEditForm({
     });
     const outOfRadiusNow =
       previewPricing.status === 'out_of_radius' || previewPricing.outOfRadius;
-    const pickupForSubmit: PickupGroupDraft = {
-      ...pickupForSubmitBase,
-      radiusOverride: pickupForSubmitBase.radiusOverride && outOfRadiusNow,
-      overrideNote: outOfRadiusNow ? pickupForSubmitBase.overrideNote : '',
-    };
+    const pickupForSubmit: PickupGroupDraft =
+      pickupChanged && isAntarJemputMode(normalizedForPricing.pickupMode)
+        ? {
+            ...pickupForSubmitBase,
+            radiusOverride: pickupForSubmitBase.radiusOverride && outOfRadiusNow,
+            overrideNote: outOfRadiusNow ? pickupForSubmitBase.overrideNote : '',
+          }
+        : pickupForSubmitBase;
     const normalizedIntake = normalizeOrderIntakeDraft(intake);
     const validation = validateEditOrder({
       order,
@@ -477,7 +501,10 @@ export function OrderEditForm({
       return;
     }
 
-    if (isAntarJemputMode(normalizedForPricing.pickupMode)) {
+    if (
+      pickupChanged &&
+      isAntarJemputMode(normalizedForPricing.pickupMode)
+    ) {
       if (!origin) {
         setFormError(
           'Titik asal Brand belum diatur. Lengkapi di halaman Pengaturan.',
@@ -546,6 +573,8 @@ export function OrderEditForm({
         groupOrders,
         editedOrderId: order.id ?? '',
         freeShippingMin: settings.freeShippingMin,
+        pickupUnchanged: !pickupChanged,
+        existingGroup: group,
         now: submitNow,
         timezone: settings.timezone,
       });
