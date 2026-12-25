@@ -475,6 +475,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       pickupGroupId: orderGroup.id,
       serviceName: service.name,
       servicePrice: service.price,
+      serviceKind: service.kind,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,

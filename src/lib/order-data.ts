@@ -1,9 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ORDER_PHOTOS_BUCKET } from './order-photo-data';
 import {
+  DEFAULT_ORDER_SERVICE_KIND,
   DEFAULT_ORDER_STATUS,
   ORDER_STATUSES,
   calculateGroupBilling,
+  orderServiceKind,
+  validateOrderServiceKind,
   validateOrderStatusChange,
   type GroupBilling,
   type Order,
@@ -11,6 +14,7 @@ import {
   type OrderHistoryEntry,
   type OrderStatus,
 } from './domain/order';
+import type { ServiceKind } from './domain/service';
 
 interface EmbeddedCustomer {
   name: string;
@@ -30,6 +34,7 @@ interface OrderRow {
   pickup_group_id: string;
   service_name: string;
   service_price: number | string;
+  service_kind?: string;
   material: string;
   brand_model: string | null;
   loose_sole: boolean;
@@ -96,6 +101,7 @@ function fromRow(row: OrderRow): Order {
     pickupGroupId: row.pickup_group_id,
     serviceName: row.service_name,
     servicePrice: Number(row.service_price),
+    serviceKind: orderServiceKind(row.service_kind ?? DEFAULT_ORDER_SERVICE_KIND),
     material: row.material,
     brandModel: row.brand_model ?? '',
     looseSole: row.loose_sole,
@@ -116,6 +122,7 @@ function fromRow(row: OrderRow): Order {
 export interface OrderSnapshotInput {
   serviceName: string;
   servicePrice: number;
+  serviceKind: ServiceKind;
   material: string;
   brandModel: string;
   looseSole: boolean;
@@ -141,6 +148,11 @@ function assertSnapshotValid(input: OrderSnapshotInput) {
     throw new Error('Harga Layanan snapshot harus berupa angka bulat 0 atau lebih.');
   }
 
+  const kindValidation = validateOrderServiceKind(input.serviceKind);
+  if (!kindValidation.valid) {
+    throw new Error(kindValidation.error ?? 'Jenis Layanan snapshot tidak valid.');
+  }
+
   if (!input.material.trim()) {
     throw new Error('Bahan sepatu wajib diisi.');
   }
@@ -162,6 +174,7 @@ function toSnapshotPayload(input: OrderSnapshotInput) {
   return {
     service_name: input.serviceName.trim(),
     service_price: input.servicePrice,
+    service_kind: orderServiceKind(input.serviceKind),
     material: input.material.trim(),
     brand_model: input.brandModel.trim(),
     loose_sole: input.looseSole,

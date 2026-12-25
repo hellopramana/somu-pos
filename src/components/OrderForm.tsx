@@ -5,7 +5,7 @@ import {
   type OrderField,
   type OrderIntakeDraft,
 } from '../lib/domain/order';
-import type { Service } from '../lib/domain/service';
+import type { Service, ServiceKind } from '../lib/domain/service';
 import {
   describeLoadError,
   isConfigError,
@@ -17,7 +17,7 @@ interface OrderFormProps {
   settings: BrandSettings;
   services: Service[];
   initialValues?: OrderIntakeDraft;
-  snapshotOption?: { name: string; price: number } | null;
+  snapshotOption?: { name: string; price: number; kind?: ServiceKind } | null;
   submitLabel: string;
   onSubmit: (values: OrderIntakeDraft) => Promise<void> | void;
   onCancel?: () => void;

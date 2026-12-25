@@ -29,7 +29,12 @@ import {
   isAntarJemputMode,
   type PickupGroup,
 } from '../lib/domain/pickup';
-import { formatRupiah, type Service } from '../lib/domain/service';
+import {
+  formatRupiah,
+  serviceKindLabel,
+  type Service,
+  type ServiceKind,
+} from '../lib/domain/service';
 import { buildOrderWaData } from '../lib/domain/wa-message';
 import {
   describeLoadError,
@@ -73,7 +78,7 @@ function errorMessage(error: unknown, fallback: string): string {
 
 function toEditInitial(order: Order): {
   values: OrderIntakeDraft;
-  snapshotOption: { name: string; price: number } | null;
+  snapshotOption: { name: string; price: number; kind: ServiceKind } | null;
 } {
   return {
     values: {
@@ -86,7 +91,11 @@ function toEditInitial(order: Order): {
       notes: order.notes,
       estimatedCompletionDate: order.estimatedCompletionDate,
     },
-    snapshotOption: { name: order.serviceName, price: order.servicePrice },
+    snapshotOption: {
+      name: order.serviceName,
+      price: order.servicePrice,
+      kind: order.serviceKind,
+    },
   };
 }
 
@@ -323,10 +332,12 @@ export function OrderManager({
 
     const serviceName = editingOrder.serviceName;
     const servicePrice = editingOrder.servicePrice;
+    const serviceKind = editingOrder.serviceKind;
     const client = getSupabaseClient();
     const updated = await updateOrder(client, editingOrder.id, {
       serviceName,
       servicePrice,
+      serviceKind,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,
@@ -716,7 +727,8 @@ export function OrderManager({
                       Pelanggan: {order.customerName || 'Pelanggan tidak diketahui'}
                     </p>
                     <p className="item-row__meta">
-                      Layanan: {order.serviceName} ·{' '}
+                      Layanan: {order.serviceName}
+                      {order.serviceKind === 'package' ? ' (Paket)' : ''} ·{' '}
                       {formatRupiah(order.servicePrice)}
                     </p>
                     <p className="item-row__meta">
@@ -833,6 +845,11 @@ export function OrderManager({
                 <dd>
                   {selectedOrder.serviceName} ·{' '}
                   {formatRupiah(selectedOrder.servicePrice)}
+                  {selectedOrder.serviceKind === 'package' ? (
+                    <span className="item-row__badge item-row__badge--warning">
+                      {serviceKindLabel(selectedOrder.serviceKind)}
+                    </span>
+                  ) : null}
                 </dd>
               </div>
               <div>

@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_SERVICE,
   MAX_SERVICE_DESCRIPTION_LENGTH,
+  SERVICE_KINDS,
   formatRupiah,
+  isServiceKind,
+  normalizeServiceKind,
   serviceEstimateLabel,
+  serviceKindLabel,
   validateService,
   type Service,
 } from '../../src/lib/domain/service';
 
 const validService: Service = {
+  kind: 'service',
   name: 'Standard Clean',
   price: 50000,
   minDays: 3,
@@ -98,6 +103,34 @@ describe('validateService', () => {
       }).valid,
     ).toBe(true);
   });
+
+  it('menerima Layanan biasa maupun Paket dengan aturan harga/estimasi yang sama', () => {
+    expect(validateService({ ...validService, kind: 'service' }).valid).toBe(
+      true,
+    );
+    expect(validateService({ ...validService, kind: 'package' }).valid).toBe(
+      true,
+    );
+    expect(
+      validateService({
+        ...validService,
+        kind: 'package',
+        price: 120000,
+        minDays: 5,
+        maxDays: 7,
+      }).valid,
+    ).toBe(true);
+  });
+
+  it('menolak jenis Layanan yang tidak valid', () => {
+    const result = validateService({
+      ...validService,
+      kind: 'bundle' as Service['kind'],
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.errors.kind).toBeDefined();
+  });
 });
 
 describe('label dan format Layanan', () => {
@@ -111,5 +144,17 @@ describe('label dan format Layanan', () => {
     expect(formatRupiah(0)).toBe('Rp 0');
     expect(formatRupiah(Number.NaN)).toBe('-');
     expect(formatRupiah(-1)).toBe('-');
+  });
+
+  it('memberi label jenis Layanan dan menormalkan nilai lama', () => {
+    expect(SERVICE_KINDS).toEqual(['service', 'package']);
+    expect(serviceKindLabel('service')).toBe('Layanan biasa');
+    expect(serviceKindLabel('package')).toBe('Paket');
+    expect(isServiceKind('service')).toBe(true);
+    expect(isServiceKind('package')).toBe(true);
+    expect(isServiceKind('bundle')).toBe(false);
+    expect(normalizeServiceKind(undefined)).toBe('service');
+    expect(normalizeServiceKind('package')).toBe('package');
+    expect(EMPTY_SERVICE.kind).toBe('service');
   });
 });

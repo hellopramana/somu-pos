@@ -1,5 +1,9 @@
 import { validateCustomer, type Customer, type CustomerField } from './customer';
 import {
+  normalizeServiceKind,
+  type ServiceKind,
+} from './service';
+import {
   localDateInTimeZone,
   validateOrderIntake,
   type OrderField,
@@ -61,7 +65,7 @@ export interface NewOrderPickupDetails {
 export interface NewOrderPayloadInput {
   customerId: string;
   pickup: NewOrderPickupDetails;
-  service: { name: string; price: number };
+  service: { name: string; price: number; kind?: ServiceKind };
   intake: OrderIntakeDraft;
 }
 
@@ -70,6 +74,7 @@ export interface NewOrderPayloads {
   order: {
     serviceName: string;
     servicePrice: number;
+    serviceKind: ServiceKind;
     material: string;
     brandModel: string;
     looseSole: boolean;
@@ -220,6 +225,7 @@ export function buildNewOrderPayload(
     order: {
       serviceName: input.service.name.trim(),
       servicePrice: input.service.price,
+      serviceKind: normalizeServiceKind(input.service.kind),
       material: intake.material,
       brandModel: intake.brandModel,
       looseSole: intake.looseSole,

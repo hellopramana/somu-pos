@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_ORDER_SERVICE_KIND,
   ORDER_STATUSES,
   calculateEstimatedCompletionDate,
   calculateGroupBilling,
@@ -8,7 +9,9 @@ import {
   formatOrderId,
   isBillableOrder,
   localDateInTimeZone,
+  orderServiceKind,
   validateOrderIntake,
+  validateOrderServiceKind,
   type Order,
   type OrderIntakeDraft,
   type OrderIntakeRules,
@@ -300,6 +303,26 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
   });
 });
 
+describe('snapshot jenis Layanan di Order', () => {
+  it('menerima snapshot jenis Layanan biasa dan Paket', () => {
+    expect(validateOrderServiceKind('service')).toEqual({ valid: true });
+    expect(validateOrderServiceKind('package')).toEqual({ valid: true });
+  });
+
+  it('menolak snapshot jenis Layanan yang tidak valid', () => {
+    const result = validateOrderServiceKind('bundle');
+    expect(result.valid).toBe(false);
+    expect(result.error).toBeDefined();
+  });
+
+  it('default Order lama bernilai Layanan biasa dan nilai lama dinormalkan', () => {
+    expect(DEFAULT_ORDER_SERVICE_KIND).toBe('service');
+    expect(orderServiceKind(undefined)).toBe('service');
+    expect(orderServiceKind('')).toBe('service');
+    expect(orderServiceKind('package')).toBe('package');
+  });
+});
+
 describe('pencarian dan filter Order', () => {
   const ORDERS: Order[] = [
     {
@@ -307,6 +330,7 @@ describe('pencarian dan filter Order', () => {
       pickupGroupId: 'group-1',
       serviceName: 'Standard Clean',
       servicePrice: 50000,
+      serviceKind: 'service',
       material: 'kanvas',
       brandModel: '',
       looseSole: false,
@@ -323,6 +347,7 @@ describe('pencarian dan filter Order', () => {
       pickupGroupId: 'group-2',
       serviceName: 'Deep Clean',
       servicePrice: 70000,
+      serviceKind: 'package',
       material: 'mesh',
       brandModel: '',
       looseSole: false,

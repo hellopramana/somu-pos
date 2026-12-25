@@ -20,6 +20,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     pickupGroupId: 'group-1',
     serviceName: 'Standard Clean',
     servicePrice: 50000,
+    serviceKind: 'service',
     material: 'Kulit',
     brandModel: 'Nike',
     looseSole: false,

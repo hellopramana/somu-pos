@@ -48,7 +48,7 @@ import {
   type PickupGroupField,
   type PickupMode,
 } from '../lib/domain/pickup';
-import { formatRupiah, type Service } from '../lib/domain/service';
+import { formatRupiah, serviceKindLabel, type Service } from '../lib/domain/service';
 import {
   describeLoadError,
   isConfigError,
@@ -852,7 +852,7 @@ export function NewOrderManager({
           radiusOverride: useOverride,
           overrideNote: useOverride ? pickup.overrideNote : '',
         },
-        service: { name: service.name, price: service.price },
+        service: { name: service.name, price: service.price, kind: service.kind },
         intake: normalizedIntake,
       });
 
@@ -866,6 +866,7 @@ export function NewOrderManager({
         pickupGroupId: savedGroup.id,
         serviceName: payloads.order.serviceName,
         servicePrice: payloads.order.servicePrice,
+        serviceKind: payloads.order.serviceKind,
         material: payloads.order.material,
         brandModel: payloads.order.brandModel,
         looseSole: payloads.order.looseSole,
@@ -917,6 +918,7 @@ export function NewOrderManager({
       pickupGroupId: createdGroup.id,
       serviceName: service.name,
       servicePrice: service.price,
+      serviceKind: service.kind,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,
@@ -1012,6 +1014,11 @@ export function NewOrderManager({
               <dd>
                 {createdOrder.serviceName} ·{' '}
                 {formatRupiah(createdOrder.servicePrice)}
+                {createdOrder.serviceKind === 'package' ? (
+                  <span className="item-row__badge item-row__badge--warning">
+                    {serviceKindLabel(createdOrder.serviceKind)}
+                  </span>
+                ) : null}
               </dd>
             </div>
             <div>

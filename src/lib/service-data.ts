@@ -1,8 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { validateService, type Service } from './domain/service';
+import {
+  normalizeServiceKind,
+  validateService,
+  type Service,
+} from './domain/service';
 
 interface ServiceRow {
   id: string;
+  kind?: string;
   name: string;
   price: number;
   min_days: number;
@@ -15,6 +20,7 @@ interface ServiceRow {
 function fromRow(row: ServiceRow): Service {
   return {
     id: row.id,
+    kind: normalizeServiceKind(row.kind),
     name: row.name,
     price: Number(row.price),
     minDays: Number(row.min_days),
@@ -25,6 +31,7 @@ function fromRow(row: ServiceRow): Service {
 
 function toPayload(service: Service) {
   return {
+    kind: normalizeServiceKind(service.kind),
     name: service.name.trim(),
     price: service.price,
     min_days: service.minDays,

@@ -14,6 +14,7 @@ import {
   formatRupiah,
   serviceEstimateLabel,
   type Service,
+  type ServiceKind,
 } from '../lib/domain/service';
 
 const SNAPSHOT_SERVICE_ID = '__snapshot__';
@@ -23,7 +24,7 @@ interface OrderIntakeFieldsProps {
   services: Service[];
   values: OrderIntakeDraft;
   errors: Partial<Record<OrderField, string>>;
-  snapshotOption?: { name: string; price: number } | null;
+  snapshotOption?: { name: string; price: number; kind?: ServiceKind } | null;
   idPrefix?: string;
   disabled?: boolean;
   onChange: (values: OrderIntakeDraft, changedFields: OrderField[]) => void;
@@ -101,8 +102,9 @@ export function OrderIntakeFields({
           <option value="">Pilih Layanan</option>
           {snapshotOption ? (
             <option value={SNAPSHOT_SERVICE_ID}>
-              {snapshotOption.name} — {formatRupiah(snapshotOption.price)}{' '}
-              (snapshot saat ini)
+              {snapshotOption.name}
+              {snapshotOption.kind === 'package' ? ' (Paket)' : ''} —{' '}
+              {formatRupiah(snapshotOption.price)} (snapshot saat ini)
             </option>
           ) : null}
           {snapshotOption
@@ -112,7 +114,9 @@ export function OrderIntakeFields({
                   key={service.id ?? service.name}
                   value={service.id ?? ''}
                 >
-                  {service.name} — {formatRupiah(service.price)} — estimasi{' '}
+                  {service.name}
+                  {service.kind === 'package' ? ' (Paket)' : ''} —{' '}
+                  {formatRupiah(service.price)} — estimasi{' '}
                   {serviceEstimateLabel(service)}
                 </option>
               ))}

@@ -3,11 +3,14 @@ import * as Label from '@radix-ui/react-label';
 import {
   EMPTY_SERVICE,
   MAX_SERVICE_DESCRIPTION_LENGTH,
+  SERVICE_KINDS,
   formatRupiah,
   serviceEstimateLabel,
+  serviceKindLabel,
   validateService,
   type Service,
   type ServiceField,
+  type ServiceKind,
 } from '../lib/domain/service';
 import {
   createService,
@@ -95,6 +98,7 @@ export function ServiceManager() {
 
     setEditingId(service.id);
     setValues({
+      kind: service.kind,
       name: service.name,
       price: service.price,
       minDays: service.minDays,
@@ -230,6 +234,11 @@ export function ServiceManager() {
               <div className="item-row__main">
                 <div className="item-row__title">
                   {service.name}
+                  {service.kind === 'package' ? (
+                    <span className="item-row__badge item-row__badge--warning">
+                      Paket
+                    </span>
+                  ) : null}
                   <span className="item-row__badge">
                     {formatRupiah(service.price)}
                   </span>
@@ -291,6 +300,38 @@ export function ServiceManager() {
           </div>
 
           <div className="field">
+            <Label.Root className="field__label" htmlFor="service-kind">
+              Jenis
+            </Label.Root>
+            <select
+              id="service-kind"
+              className="field__input"
+              value={values.kind}
+              onChange={(event) =>
+                updateField('kind', event.target.value as ServiceKind)
+              }
+              disabled={saving}
+            >
+              {SERVICE_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {serviceKindLabel(kind)}
+                </option>
+              ))}
+            </select>
+            {errors.kind ? (
+              <p className="field__error" role="alert">
+                {errors.kind}
+              </p>
+            ) : null}
+            <p className="form-hint">
+              Paket adalah Layanan khusus untuk satu pasang sepatu dengan harga
+              dan estimasi selesai sendiri.
+            </p>
+          </div>
+        </div>
+
+        <div className="form-grid">
+          <div className="field">
             <Label.Root className="field__label" htmlFor="service-price">
               Harga (Rp)
             </Label.Root>
@@ -312,9 +353,7 @@ export function ServiceManager() {
               </p>
             ) : null}
           </div>
-        </div>
 
-        <div className="form-grid">
           <div className="field">
             <Label.Root className="field__label" htmlFor="service-min-days">
               Estimasi hari minimum

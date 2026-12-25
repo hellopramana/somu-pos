@@ -1,3 +1,10 @@
+import {
+  DEFAULT_SERVICE_KIND,
+  isServiceKind,
+  normalizeServiceKind,
+  type ServiceKind,
+} from './service';
+
 export const ORDER_STATUSES = [
   'Baru',
   'Diproses',
@@ -9,6 +16,7 @@ export const ORDER_STATUSES = [
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const DEFAULT_ORDER_STATUS: OrderStatus = 'Baru';
+export const DEFAULT_ORDER_SERVICE_KIND: ServiceKind = DEFAULT_SERVICE_KIND;
 
 export const MAX_ORDER_MATERIAL_LENGTH = 200;
 export const MAX_ORDER_BRAND_MODEL_LENGTH = 200;
@@ -25,6 +33,7 @@ export interface Order {
   pickupGroupId: string;
   serviceName: string;
   servicePrice: number;
+  serviceKind: ServiceKind;
   material: string;
   brandModel: string;
   looseSole: boolean;
@@ -62,6 +71,26 @@ export interface OrderIntakeRules {
 export interface OrderValidation {
   valid: boolean;
   errors: Partial<Record<OrderField, string>>;
+}
+
+export interface OrderServiceKindValidation {
+  valid: boolean;
+  error?: string;
+}
+
+export function validateOrderServiceKind(kind: unknown): OrderServiceKindValidation {
+  if (!isServiceKind(kind)) {
+    return {
+      valid: false,
+      error: 'Jenis Layanan Order harus Layanan biasa atau Paket.',
+    };
+  }
+
+  return { valid: true };
+}
+
+export function orderServiceKind(kind: unknown): ServiceKind {
+  return normalizeServiceKind(kind);
 }
 
 export function isValidOrderDate(value: string): boolean {

@@ -1,7 +1,27 @@
 export const MAX_SERVICE_DESCRIPTION_LENGTH = 500;
 
+export const SERVICE_KINDS = ['service', 'package'] as const;
+export type ServiceKind = (typeof SERVICE_KINDS)[number];
+export const DEFAULT_SERVICE_KIND: ServiceKind = 'service';
+
+export function isServiceKind(value: unknown): value is ServiceKind {
+  return (
+    typeof value === 'string' &&
+    (SERVICE_KINDS as readonly string[]).includes(value)
+  );
+}
+
+export function normalizeServiceKind(value: unknown): ServiceKind {
+  return isServiceKind(value) ? value : DEFAULT_SERVICE_KIND;
+}
+
+export function serviceKindLabel(kind: ServiceKind): string {
+  return kind === 'package' ? 'Paket' : 'Layanan biasa';
+}
+
 export interface Service {
   id?: string;
+  kind: ServiceKind;
   name: string;
   price: number;
   minDays: number;
@@ -9,7 +29,13 @@ export interface Service {
   description: string;
 }
 
-export type ServiceField = 'name' | 'price' | 'minDays' | 'maxDays' | 'description';
+export type ServiceField =
+  | 'kind'
+  | 'name'
+  | 'price'
+  | 'minDays'
+  | 'maxDays'
+  | 'description';
 
 export interface ServiceValidation {
   valid: boolean;
@@ -17,6 +43,7 @@ export interface ServiceValidation {
 }
 
 export const EMPTY_SERVICE: Service = {
+  kind: DEFAULT_SERVICE_KIND,
   name: '',
   price: 0,
   minDays: 1,
@@ -30,6 +57,10 @@ function isFiniteNumber(value: unknown): value is number {
 
 export function validateService(input: Service): ServiceValidation {
   const errors: Partial<Record<ServiceField, string>> = {};
+
+  if (!isServiceKind(input.kind)) {
+    errors.kind = 'Jenis Layanan harus Layanan biasa atau Paket.';
+  }
 
   if (!input.name.trim()) {
     errors.name = 'Nama Layanan wajib diisi.';

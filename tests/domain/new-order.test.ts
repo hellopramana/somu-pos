@@ -314,7 +314,7 @@ describe('penggabungan payload Order Baru', () => {
         radiusOverride: true,
         overrideNote: '  Pelanggan langganan  ',
       },
-      service: { name: '  Standard Clean  ', price: 120000 },
+      service: { name: '  Standard Clean  ', price: 120000, kind: 'package' },
       intake: {
         ...INTAKE,
         serviceId: ' service-1 ',
@@ -343,6 +343,7 @@ describe('penggabungan payload Order Baru', () => {
     expect(payload.order).toEqual({
       serviceName: 'Standard Clean',
       servicePrice: 120000,
+      serviceKind: 'package',
       material: 'Kanvas',
       brandModel: 'Nike Air Force 1',
       looseSole: false,
@@ -412,6 +413,48 @@ describe('penggabungan payload Order Baru', () => {
 
     expect(payload.group.pickupTime).toBeNull();
     expect(payload.group.overrideNote).toBe('');
+  });
+
+  it('menyalin jenis Layanan biasa dan default ke Layanan biasa bila tidak diisi', () => {
+    const explicit = buildNewOrderPayload({
+      customerId: 'customer-1',
+      pickup: {
+        pickupMode: 'tanpa_antar_jemput',
+        address: '',
+        latitude: null,
+        longitude: null,
+        distanceKm: 0,
+        ongkir: 0,
+        normalOngkir: 0,
+        pickupDate: '',
+        pickupTime: null,
+        radiusOverride: false,
+        overrideNote: '',
+      },
+      service: { name: 'Standard Clean', price: 50000, kind: 'service' },
+      intake: INTAKE,
+    });
+    expect(explicit.order.serviceKind).toBe('service');
+
+    const defaulted = buildNewOrderPayload({
+      customerId: 'customer-1',
+      pickup: {
+        pickupMode: 'tanpa_antar_jemput',
+        address: '',
+        latitude: null,
+        longitude: null,
+        distanceKm: 0,
+        ongkir: 0,
+        normalOngkir: 0,
+        pickupDate: '',
+        pickupTime: null,
+        radiusOverride: false,
+        overrideNote: '',
+      },
+      service: { name: 'Standard Clean', price: 50000 },
+      intake: INTAKE,
+    });
+    expect(defaulted.order.serviceKind).toBe('service');
   });
 
   it('merapikan data Pelanggan baru', () => {
