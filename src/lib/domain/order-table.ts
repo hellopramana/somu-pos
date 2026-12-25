@@ -364,7 +364,7 @@ export function formatOrderPickupCell(
     return 'Grup pickup tidak ditemukan';
   }
 
-  if (!isAntarJemputMode((group.pickupMode ?? 'tanpa_antar_jemput') as PickupMode)) {
+  if (!isAntarJemputMode((group.pickupMode ?? 'antar_jemput') as PickupMode)) {
     return 'Tanpa antar jemput';
   }
 
