@@ -1337,6 +1337,12 @@ button {
   margin-bottom: 18px;
 }
 
+.order-detail__title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .order-detail .manager-form {
   margin-top: 0;
   padding-top: 0;

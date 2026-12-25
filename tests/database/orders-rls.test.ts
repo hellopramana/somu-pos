@@ -430,7 +430,7 @@ describe('migration Order + RLS + pembuat ID Order', () => {
     expect(check.rows[0]?.notes).toBe('');
   });
 
-  it('staf aktif boleh membaca, menambah, dan mengubah Order, tetapi tidak bisa menghapus', async () => {
+  it('staf aktif boleh membaca, menambah, mengubah, dan menghapus Order', async () => {
     const rows = await asRole<{ id: string; pickup_group_id: string; status: string }>(
       'authenticated',
       ACTIVE_USER_ID,
@@ -497,14 +497,12 @@ describe('migration Order + RLS + pembuat ID Order', () => {
     );
     expect(statusChanged[0]?.status).toBe('Diproses');
 
-    const deleted = await asRole(
+    const deleted = await asRole<{ id: string }>(
       'authenticated',
       ACTIVE_USER_ID,
       `delete from public.orders where id = 'ACTIVE-ORDER-2' returning id`,
     );
-    expect(deleted).toHaveLength(0);
-
-    await db.query(`delete from public.orders where id = 'ACTIVE-ORDER-2'`);
+    expect(deleted[0]?.id).toBe('ACTIVE-ORDER-2');
   });
 
   it('staf non-aktif dan akun tanpa staf ditolak membaca dan menulis Order', async () => {

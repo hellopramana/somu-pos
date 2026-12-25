@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { ORDER_PHOTOS_BUCKET } from './order-photo-data';
 import {
   DEFAULT_ORDER_STATUS,
   ORDER_STATUSES,
@@ -248,6 +249,87 @@ export async function updateOrder(
   }
 
   return fromRow(data as OrderRow);
+}
+
+export interface DeleteOrderResult {
+  groupDeleted: boolean;
+  billing: GroupBilling | null;
+}
+
+export async function deleteOrder(
+  client: SupabaseClient,
+  orderId: string,
+  pickupGroupId: string,
+  freeShippingMin: number,
+): Promise<DeleteOrderResult> {
+  if (!orderId.trim()) {
+    throw new Error('Order tidak ditemukan.');
+  }
+
+  if (!pickupGroupId.trim()) {
+    throw new Error('Grup pickup tidak ditemukan.');
+  }
+
+  const photosResult = await client
+    .from('order_photos')
+    .select('storage_path')
+    .eq('order_id', orderId);
+
+  if (photosResult.error) {
+    throw new Error(photosResult.error.message);
+  }
+
+  const photoPaths = ((photosResult.data ?? []) as { storage_path: string }[])
+    .map((row) => row.storage_path.trim())
+    .filter(Boolean);
+
+  if (photoPaths.length > 0) {
+    const { error: removeError } = await client.storage
+      .from(ORDER_PHOTOS_BUCKET)
+      .remove(photoPaths);
+
+    if (removeError) {
+      throw new Error(removeError.message);
+    }
+  }
+
+  const deleteResult = await client
+    .from('orders')
+    .delete()
+    .eq('id', orderId)
+    .select('id');
+
+  if (deleteResult.error) {
+    throw new Error(deleteResult.error.message);
+  }
+
+  if (((deleteResult.data ?? []) as { id: string }[]).length === 0) {
+    throw new Error('Order tidak ditemukan atau tidak boleh dihapus.');
+  }
+
+  const billing = await recalculatePickupGroupOngkir(
+    client,
+    pickupGroupId,
+    freeShippingMin,
+  );
+
+  const groupDeleteResult = await client
+    .from('pickup_groups')
+    .delete()
+    .eq('id', pickupGroupId)
+    .select('id');
+
+  if (groupDeleteResult.error) {
+    throw new Error(groupDeleteResult.error.message);
+  }
+
+  const groupDeleted =
+    ((groupDeleteResult.data ?? []) as { id: string }[]).length > 0;
+
+  return {
+    groupDeleted,
+    billing: groupDeleted ? null : billing,
+  };
 }
 
 interface OrderHistoryRow {

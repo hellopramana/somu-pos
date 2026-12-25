@@ -446,7 +446,7 @@ describe('migration Grup pickup + RLS', () => {
     expect(check.rows[0]?.address).toBe(BASELINE_ADDRESS);
   });
 
-  it('staf aktif boleh membaca, menambah, dan mengubah Grup pickup', async () => {
+  it('staf aktif boleh membaca, menambah, mengubah, dan menghapus Grup pickup kosong tanpa Pembayaran', async () => {
     const rows = await asRole<{ address: string; customer_id: string }>(
       'authenticated',
       ACTIVE_USER_ID,
@@ -504,15 +504,13 @@ describe('migration Grup pickup + RLS', () => {
       override_note: 'Pelanggan langganan',
     });
 
-    const deleted = await asRole(
+    const deleted = await asRole<{ id: string }>(
       'authenticated',
       ACTIVE_USER_ID,
       `delete from public.pickup_groups where id = $1 returning id`,
       [createdId],
     );
-    expect(deleted).toHaveLength(0);
-
-    await db.query(`delete from public.pickup_groups where id = $1`, [createdId]);
+    expect(deleted[0]?.id).toBe(createdId);
   });
 
   it('staf non-aktif ditolak membaca dan menulis Grup pickup', async () => {

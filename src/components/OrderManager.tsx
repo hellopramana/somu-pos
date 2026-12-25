@@ -38,6 +38,7 @@ import {
 } from '../lib/domain/sync';
 import {
   changeOrderStatus,
+  deleteOrder,
   fetchOrderHistory,
   fetchOrders,
   recalculatePickupGroupOngkir,
@@ -118,6 +119,7 @@ export function OrderManager({
   >({});
   const [statusSaving, setStatusSaving] = useState(false);
   const [rewashSaving, setRewashSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -435,6 +437,74 @@ export function OrderManager({
     }
   }
 
+  async function handleDeleteOrder() {
+    if (!selectedOrder?.id || deletingId) {
+      return;
+    }
+
+    const orderId = selectedOrder.id;
+    const pickupGroupId = selectedOrder.pickupGroupId;
+
+    const confirmed = window.confirm(
+      `Hapus Order ${orderId}? Riwayat Order dan Foto Order ikut dihapus. Tindakan ini tidak bisa dibatalkan.`,
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingId(orderId);
+    setActionError(null);
+    setNotice(null);
+    setPaymentNotice(null);
+
+    try {
+      const client = getSupabaseClient();
+      const result = await deleteOrder(
+        client,
+        orderId,
+        pickupGroupId,
+        settings.freeShippingMin,
+      );
+
+      setOrders((current) =>
+        current.filter((order) => order.id !== orderId),
+      );
+
+      if (result.groupDeleted) {
+        setGroups((current) =>
+          current.filter((group) => group.id !== pickupGroupId),
+        );
+        setPayments((current) =>
+          current.filter(
+            (payment) => payment.pickupGroupId !== pickupGroupId,
+          ),
+        );
+      } else if (result.billing) {
+        setGroups((current) =>
+          current.map((group) =>
+            group.id === pickupGroupId
+              ? { ...group, ongkir: result.billing!.ongkir }
+              : group,
+          ),
+        );
+      }
+
+      setSelectedId(null);
+      setEditingId(null);
+      setStatusDraft('Baru');
+      setStatusNote('');
+      setStatusErrors({});
+      setHistory([]);
+      setHistoryError(null);
+      setNotice('Order berhasil dihapus.');
+    } catch (error) {
+      setActionError(errorMessage(error, 'Order gagal dihapus. Coba lagi.'));
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   async function handleCreatePayment(draft: PaymentDraft) {
     if (!selectedOrder?.id) {
       throw new Error('Order tidak ditemukan.');
@@ -724,13 +794,25 @@ export function OrderManager({
                   </span>
                 ) : null}
               </div>
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={startEdit}
-              >
-                Ubah Order
-              </button>
+              <div className="order-detail__title-actions">
+                <button
+                  type="button"
+                  className="button button--ghost button--small"
+                  onClick={startEdit}
+                >
+                  Ubah Order
+                </button>
+                <button
+                  type="button"
+                  className="button button--ghost button--small button--danger"
+                  onClick={() => void handleDeleteOrder()}
+                  disabled={deletingId === selectedOrder.id}
+                >
+                  {deletingId === selectedOrder.id
+                    ? 'Menghapus...'
+                    : 'Hapus Order'}
+                </button>
+              </div>
             </div>
 
             <dl className="detail-list">
