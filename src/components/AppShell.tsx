@@ -20,6 +20,7 @@ import { FinanceManager } from './FinanceManager';
 import { NewOrderManager } from './NewOrderManager';
 import { OrderManager } from './OrderManager';
 import { PickupGroupManager } from './PickupGroupManager';
+import { PromoManager } from './PromoManager';
 import { ServiceManager } from './ServiceManager';
 import { SummaryManager } from './SummaryManager';
 import { WaTemplateManager } from './WaTemplateManager';
@@ -232,6 +233,7 @@ export function AppShell({
                 />
               </section>
               <ServiceManager />
+              <PromoManager />
               <WaTemplateManager />
             </div>
           ) : activePage === 'pelanggan' ? (

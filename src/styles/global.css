@@ -1203,6 +1203,11 @@ button {
   color: #9a5b00;
 }
 
+.item-row__badge--muted {
+  background: #eef1f6;
+  color: #475569;
+}
+
 .pickup-row--selected {
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
