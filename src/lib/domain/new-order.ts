@@ -4,6 +4,11 @@ import {
   type ServiceKind,
 } from './service';
 import {
+  buildOrderPriceSnapshot,
+  type OrderPromo,
+} from './order-pricing';
+import type { DiscountType } from './promo';
+import {
   localDateInTimeZone,
   validateOrderIntake,
   type OrderField,
@@ -67,6 +72,9 @@ export interface NewOrderPayloadInput {
   pickup: NewOrderPickupDetails;
   service: { name: string; price: number; kind?: ServiceKind };
   intake: OrderIntakeDraft;
+  promo?: OrderPromo | null;
+  now?: Date;
+  timezone?: string;
 }
 
 export interface NewOrderPayloads {
@@ -75,6 +83,11 @@ export interface NewOrderPayloads {
     serviceName: string;
     servicePrice: number;
     serviceKind: ServiceKind;
+    promoName: string | null;
+    discountType: DiscountType | null;
+    discountValue: number | null;
+    discountAmount: number;
+    finalPrice: number;
     material: string;
     brandModel: string;
     looseSole: boolean;
@@ -203,6 +216,18 @@ export function buildNewOrderPayload(
   const pickup = input.pickup;
   const antarJemput = isAntarJemputMode(pickup.pickupMode);
   const pickupTime = pickup.pickupTime?.trim();
+  const serviceKind = normalizeServiceKind(input.service.kind);
+  const pricing = buildOrderPriceSnapshot({
+    servicePrice: input.service.price,
+    serviceKind,
+    promo: input.promo ?? null,
+    now: input.now ?? new Date(),
+    timezone: input.timezone,
+  });
+
+  if (!pricing.valid) {
+    throw new Error(pricing.error ?? 'Promo tidak valid.');
+  }
 
   return {
     group: {
@@ -225,7 +250,12 @@ export function buildNewOrderPayload(
     order: {
       serviceName: input.service.name.trim(),
       servicePrice: input.service.price,
-      serviceKind: normalizeServiceKind(input.service.kind),
+      serviceKind,
+      promoName: pricing.snapshot.promoName,
+      discountType: pricing.snapshot.discountType,
+      discountValue: pricing.snapshot.discountValue,
+      discountAmount: pricing.snapshot.discountAmount,
+      finalPrice: pricing.snapshot.finalPrice,
       material: intake.material,
       brandModel: intake.brandModel,
       looseSole: intake.looseSole,

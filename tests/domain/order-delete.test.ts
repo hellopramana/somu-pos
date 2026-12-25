@@ -11,7 +11,7 @@ interface QueryState {
 
 interface FakeOptions {
   photoPaths?: string[];
-  remainingServicePrices?: number[];
+  remainingFinalPrices?: number[];
   groupNormalOngkir?: number;
   groupOngkir?: number;
   groupDeleteAllowed?: boolean;
@@ -32,7 +32,7 @@ function filterValue(state: QueryState, column: string): unknown {
 
 function createFakeClient(options: FakeOptions = {}) {
   const photoPaths = options.photoPaths ?? [];
-  const remainingServicePrices = options.remainingServicePrices ?? [];
+  const remainingFinalPrices = options.remainingFinalPrices ?? [];
   const groupNormalOngkir = options.groupNormalOngkir ?? 15000;
   const groupOngkir = options.groupOngkir ?? 0;
   const groupDeleteAllowed = options.groupDeleteAllowed ?? true;
@@ -68,8 +68,8 @@ function createFakeClient(options: FakeOptions = {}) {
 
     if (state.table === 'orders' && state.op === 'select') {
       return {
-        data: remainingServicePrices.map((servicePrice) => ({
-          service_price: servicePrice,
+        data: remainingFinalPrices.map((finalPrice) => ({
+          final_price: finalPrice,
         })),
         error: null,
       };
@@ -179,7 +179,7 @@ describe('hapus Order di data layer', () => {
         'DEL-1/before/depan-a.jpg',
         'DEL-1/after/depan-b.jpg',
       ],
-      remainingServicePrices: [],
+      remainingFinalPrices: [],
       groupDeleteAllowed: true,
     });
 
@@ -199,7 +199,7 @@ describe('hapus Order di data layer', () => {
   it('mempertahankan grup dan menghitung ulang gratis ongkir dari Order yang tersisa', async () => {
     const { client, calls } = createFakeClient({
       photoPaths: [],
-      remainingServicePrices: [100000],
+      remainingFinalPrices: [100000],
       groupNormalOngkir: 15000,
       groupDeleteAllowed: false,
     });
@@ -215,7 +215,7 @@ describe('hapus Order di data layer', () => {
     expect(result).toEqual({
       groupDeleted: false,
       billing: {
-        totalServicePrice: 100000,
+        totalFinalPrice: 100000,
         freeShipping: true,
         ongkir: 0,
         totalTagihan: 100000,
@@ -226,7 +226,7 @@ describe('hapus Order di data layer', () => {
   it('mempertahankan grup yang punya Pembayaran walau Order terakhir sudah dihapus dan tetap menghitung ulang Ongkir', async () => {
     const { client, calls } = createFakeClient({
       photoPaths: [],
-      remainingServicePrices: [],
+      remainingFinalPrices: [],
       groupNormalOngkir: 15000,
       groupDeleteAllowed: false,
     });
@@ -240,7 +240,7 @@ describe('hapus Order di data layer', () => {
     expect(result).toEqual({
       groupDeleted: false,
       billing: {
-        totalServicePrice: 0,
+        totalFinalPrice: 0,
         freeShipping: false,
         ongkir: 15000,
         totalTagihan: 15000,

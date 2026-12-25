@@ -344,6 +344,11 @@ describe('penggabungan payload Order Baru', () => {
       serviceName: 'Standard Clean',
       servicePrice: 120000,
       serviceKind: 'package',
+      promoName: null,
+      discountType: null,
+      discountValue: null,
+      discountAmount: 0,
+      finalPrice: 120000,
       material: 'Kanvas',
       brandModel: 'Nike Air Force 1',
       looseSole: false,
@@ -353,6 +358,81 @@ describe('penggabungan payload Order Baru', () => {
       estimatedCompletionDate: '2026-12-27',
     });
     expect(payload.order).not.toHaveProperty('shoeValue');
+  });
+
+  it('menyimpan snapshot Promo, Diskon, dan harga akhir pada payload Order', () => {
+    const payload = buildNewOrderPayload({
+      customerId: 'customer-1',
+      pickup: {
+        pickupMode: 'tanpa_antar_jemput',
+        address: '',
+        latitude: null,
+        longitude: null,
+        distanceKm: 0,
+        ongkir: 0,
+        normalOngkir: 0,
+        pickupDate: '',
+        pickupTime: null,
+        radiusOverride: false,
+        overrideNote: '',
+      },
+      service: { name: 'Standard Clean', price: 50000, kind: 'service' },
+      intake: INTAKE,
+      promo: {
+        name: '  Diskon Awal Tahun  ',
+        discountType: 'percent',
+        discountValue: 10,
+        validFrom: '2026-12-01',
+        validTo: '2026-12-31',
+        active: true,
+      },
+      now: new Date('2026-12-24T17:00:00Z'),
+      timezone: 'Asia/Makassar',
+    });
+
+    expect(payload.order).toMatchObject({
+      serviceName: 'Standard Clean',
+      servicePrice: 50000,
+      serviceKind: 'service',
+      promoName: 'Diskon Awal Tahun',
+      discountType: 'percent',
+      discountValue: 10,
+      discountAmount: 5000,
+      finalPrice: 45000,
+    });
+  });
+
+  it('menolak Promo pada payload Layanan Paket', () => {
+    expect(() =>
+      buildNewOrderPayload({
+        customerId: 'customer-1',
+        pickup: {
+          pickupMode: 'tanpa_antar_jemput',
+          address: '',
+          latitude: null,
+          longitude: null,
+          distanceKm: 0,
+          ongkir: 0,
+          normalOngkir: 0,
+          pickupDate: '',
+          pickupTime: null,
+          radiusOverride: false,
+          overrideNote: '',
+        },
+        service: { name: 'Paket Hemat', price: 120000, kind: 'package' },
+        intake: INTAKE,
+        promo: {
+          name: 'Diskon Awal Tahun',
+          discountType: 'percent',
+          discountValue: 10,
+          validFrom: null,
+          validTo: null,
+          active: true,
+        },
+        now: new Date('2026-12-24T17:00:00Z'),
+        timezone: 'Asia/Makassar',
+      }),
+    ).toThrow(/Paket/i);
   });
 
   it('mengosongkan jemput dan Ongkir untuk payload Grup pickup tanpa antar jemput', () => {

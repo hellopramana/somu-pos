@@ -215,12 +215,12 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
   it('menagih Ongkir normal bila total Layanan di bawah batas gratis', () => {
     expect(
       calculateGroupBilling({
-        servicePrices: [50000],
+        finalPrices: [50000],
         normalOngkir: 15000,
         freeShippingMin: 100000,
       }),
     ).toEqual({
-      totalServicePrice: 50000,
+      totalFinalPrice: 50000,
       freeShipping: false,
       ongkir: 15000,
       totalTagihan: 65000,
@@ -230,12 +230,12 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
   it('membebaskan Ongkir bila total Layanan mencapai batas gratis sebelum Ongkir', () => {
     expect(
       calculateGroupBilling({
-        servicePrices: [50000, 50000],
+        finalPrices: [50000, 50000],
         normalOngkir: 20000,
         freeShippingMin: 100000,
       }),
     ).toEqual({
-      totalServicePrice: 100000,
+      totalFinalPrice: 100000,
       freeShipping: true,
       ongkir: 0,
       totalTagihan: 100000,
@@ -245,12 +245,12 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
   it('membebaskan Ongkir saat batas gratis nol', () => {
     expect(
       calculateGroupBilling({
-        servicePrices: [50000],
+        finalPrices: [50000],
         normalOngkir: 15000,
         freeShippingMin: 0,
       }),
     ).toEqual({
-      totalServicePrice: 50000,
+      totalFinalPrice: 50000,
       freeShipping: true,
       ongkir: 0,
       totalTagihan: 50000,
@@ -259,14 +259,14 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
 
   it('mengembalikan Ongkir normal saat total Layanan turun di bawah batas', () => {
     const free = calculateGroupBilling({
-      servicePrices: [50000, 50000],
+      finalPrices: [50000, 50000],
       normalOngkir: 20000,
       freeShippingMin: 100000,
     });
     expect(free.ongkir).toBe(0);
 
     const below = calculateGroupBilling({
-      servicePrices: [50000],
+      finalPrices: [50000],
       normalOngkir: 20000,
       freeShippingMin: 100000,
     });
@@ -278,12 +278,12 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
   it('menagih Rp0 Ongkir untuk Grup pickup tanpa antar jemput', () => {
     expect(
       calculateGroupBilling({
-        servicePrices: [50000, 70000],
+        finalPrices: [50000, 70000],
         normalOngkir: 0,
         freeShippingMin: 100000,
       }),
     ).toEqual({
-      totalServicePrice: 120000,
+      totalFinalPrice: 120000,
       freeShipping: true,
       ongkir: 0,
       totalTagihan: 120000,
@@ -291,14 +291,51 @@ describe('aturan total tagihan dan gratis ongkir Grup pickup', () => {
 
     expect(
       calculateGroupBilling({
-        servicePrices: [50000],
+        finalPrices: [50000],
         normalOngkir: 0,
         freeShippingMin: 100000,
       }),
     ).toMatchObject({
-      totalServicePrice: 50000,
+      totalFinalPrice: 50000,
       ongkir: 0,
       totalTagihan: 50000,
+    });
+  });
+
+  it('memakai harga akhir Order untuk total tagihan dan batas gratis ongkir', () => {
+    const orders = [
+      { status: 'Baru' as const, servicePrice: 100000, finalPrice: 90000 },
+      { status: 'Diproses' as const, servicePrice: 50000, finalPrice: 40000 },
+      { status: 'Dibatalkan' as const, servicePrice: 70000, finalPrice: 60000 },
+    ];
+    const finalPrices = orders
+      .filter(isBillableOrder)
+      .map((order) => order.finalPrice);
+
+    expect(finalPrices).toEqual([90000, 40000]);
+    expect(
+      calculateGroupBilling({
+        finalPrices,
+        normalOngkir: 15000,
+        freeShippingMin: 130000,
+      }),
+    ).toEqual({
+      totalFinalPrice: 130000,
+      freeShipping: true,
+      ongkir: 0,
+      totalTagihan: 130000,
+    });
+    expect(
+      calculateGroupBilling({
+        finalPrices: [90000],
+        normalOngkir: 15000,
+        freeShippingMin: 100000,
+      }),
+    ).toEqual({
+      totalFinalPrice: 90000,
+      freeShipping: false,
+      ongkir: 15000,
+      totalTagihan: 105000,
     });
   });
 });
@@ -331,6 +368,11 @@ describe('pencarian dan filter Order', () => {
       serviceName: 'Standard Clean',
       servicePrice: 50000,
       serviceKind: 'service',
+      promoName: null,
+      discountType: null,
+      discountValue: null,
+      discountAmount: 0,
+      finalPrice: 50000,
       material: 'kanvas',
       brandModel: '',
       looseSole: false,
@@ -348,6 +390,11 @@ describe('pencarian dan filter Order', () => {
       serviceName: 'Deep Clean',
       servicePrice: 70000,
       serviceKind: 'package',
+      promoName: null,
+      discountType: null,
+      discountValue: null,
+      discountAmount: 0,
+      finalPrice: 70000,
       material: 'mesh',
       brandModel: '',
       looseSole: false,

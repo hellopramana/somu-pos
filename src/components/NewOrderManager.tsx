@@ -28,6 +28,12 @@ import {
   type OrderIntakeDraft,
 } from '../lib/domain/order';
 import {
+  availablePromosForOrder,
+  buildOrderPriceSnapshot,
+  formatOrderPromoSnapshot,
+} from '../lib/domain/order-pricing';
+import type { Promo } from '../lib/domain/promo';
+import {
   summarizePayments,
   type Payment,
   type PaymentDraft,
@@ -58,10 +64,12 @@ import { createCustomer, fetchCustomers } from '../lib/customer-data';
 import { createOrder, recalculatePickupGroupOngkir } from '../lib/order-data';
 import { createPayment } from '../lib/payment-data';
 import { createPickupGroup } from '../lib/pickup-data';
+import { fetchPromos } from '../lib/promo-data';
 import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
 import { OrderIntakeFields } from './OrderIntakeFields';
+import { OrderPromoFields } from './OrderPromoFields';
 import { OriginPicker, type OriginValue } from './OriginPicker';
 import { PaymentSection } from './PaymentSection';
 
@@ -109,6 +117,7 @@ export function NewOrderManager({
 }: NewOrderManagerProps) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<'form' | 'add-order' | 'created'>('form');
@@ -122,6 +131,8 @@ export function NewOrderManager({
   );
   const [pickupAddressTouched, setPickupAddressTouched] = useState(false);
   const [intake, setIntake] = useState<OrderIntakeDraft>(emptyIntake);
+  const [selectedPromoId, setSelectedPromoId] = useState('');
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [customerErrors, setCustomerErrors] = useState<
     Partial<Record<CustomerField | 'customerId', string>>
   >({});
@@ -151,12 +162,14 @@ export function NewOrderManager({
 
     try {
       const client = getSupabaseClient();
-      const [customerList, serviceList] = await Promise.all([
+      const [customerList, serviceList, promoList] = await Promise.all([
         fetchCustomers(client),
         fetchServices(client),
+        fetchPromos(client),
       ]);
       setCustomers(customerList);
       setServices(serviceList);
+      setPromos(promoList);
     } catch (error) {
       setLoadError(
         errorMessage(error, 'Data Order Baru gagal dimuat. Coba lagi.'),
@@ -218,6 +231,23 @@ export function NewOrderManager({
     [services, intake.serviceId],
   );
   const servicePrice = selectedService?.price ?? 0;
+  const promoNow = new Date();
+  const availablePromos = availablePromosForOrder({
+    promos,
+    serviceKind: selectedService?.kind,
+    now: promoNow,
+    timezone: settings.timezone,
+  });
+  const selectedPromo =
+    availablePromos.find((promo) => promo.id === selectedPromoId) ?? null;
+  const orderPriceSnapshot = buildOrderPriceSnapshot({
+    servicePrice,
+    serviceKind: selectedService?.kind,
+    promo: selectedPromo,
+    now: promoNow,
+    timezone: settings.timezone,
+  }).snapshot;
+  const orderFinalPrice = orderPriceSnapshot.finalPrice;
 
   const origin = useMemo<GeoPoint | null>(() => {
     if (
@@ -258,10 +288,10 @@ export function NewOrderManager({
       origin,
       destination,
       rules: settings,
-      totalServicePrice: servicePrice,
+      totalServicePrice: orderFinalPrice,
       override: pickup.radiusOverride,
     });
-  }, [origin, destination, settings, servicePrice, pickup.radiusOverride]);
+  }, [origin, destination, settings, orderFinalPrice, pickup.radiusOverride]);
 
   const normalCalculation = useMemo(() => {
     if (!origin || !destination) {
@@ -559,6 +589,21 @@ export function NewOrderManager({
 
       return updated;
     });
+
+    if (changedFields.includes('serviceId')) {
+      const nextService = services.find((item) => item.id === next.serviceId);
+      if (nextService?.kind === 'package') {
+        setSelectedPromoId('');
+      }
+    }
+
+    setPromoError(null);
+    setSubmitError(null);
+  }
+
+  function handlePromoChange(nextPromoId: string) {
+    setSelectedPromoId(nextPromoId);
+    setPromoError(null);
     setSubmitError(null);
   }
 
@@ -674,6 +719,8 @@ export function NewOrderManager({
     setPickup(defaultPickupDraft(settings.timezone));
     setPickupAddressTouched(false);
     setIntake(emptyIntake());
+    setSelectedPromoId('');
+    setPromoError(null);
     setCustomerErrors({});
     setPickupErrors({});
     setIntakeErrors({});
@@ -803,6 +850,43 @@ export function NewOrderManager({
       return;
     }
 
+    const promoNowSubmit = new Date();
+    const selectedPromoForSubmit =
+      availablePromosForOrder({
+        promos,
+        serviceKind: service.kind,
+        now: promoNowSubmit,
+        timezone: settings.timezone,
+      }).find((promo) => promo.id === selectedPromoId) ?? null;
+
+    if (selectedPromoId && !selectedPromoForSubmit) {
+      const message =
+        service.kind === 'package'
+          ? 'Promo tidak dapat dipakai untuk Layanan Paket.'
+          : 'Promo yang dipilih tidak lagi berlaku hari ini.';
+      setPromoError(message);
+      setSubmitError(message);
+      setStep(3);
+      return;
+    }
+
+    const pricing = buildOrderPriceSnapshot({
+      servicePrice: service.price,
+      serviceKind: service.kind,
+      promo: selectedPromoForSubmit,
+      now: promoNowSubmit,
+      timezone: settings.timezone,
+    });
+
+    if (!pricing.valid) {
+      const message = pricing.error ?? 'Promo tidak valid.';
+      setPromoError(message);
+      setSubmitError(message);
+      setStep(3);
+      return;
+    }
+
+    setPromoError(null);
     setSaving(true);
     setSubmitError(null);
 
@@ -854,6 +938,9 @@ export function NewOrderManager({
         },
         service: { name: service.name, price: service.price, kind: service.kind },
         intake: normalizedIntake,
+        promo: selectedPromoForSubmit,
+        now: promoNowSubmit,
+        timezone: settings.timezone,
       });
 
       const savedGroup = await createPickupGroup(client, payloads.group);
@@ -867,6 +954,11 @@ export function NewOrderManager({
         serviceName: payloads.order.serviceName,
         servicePrice: payloads.order.servicePrice,
         serviceKind: payloads.order.serviceKind,
+        promoName: payloads.order.promoName,
+        discountType: payloads.order.discountType,
+        discountValue: payloads.order.discountValue,
+        discountAmount: payloads.order.discountAmount,
+        finalPrice: payloads.order.finalPrice,
         material: payloads.order.material,
         brandModel: payloads.order.brandModel,
         looseSole: payloads.order.looseSole,
@@ -902,7 +994,10 @@ export function NewOrderManager({
     }
   }
 
-  async function handleAddOrderToGroup(values: OrderIntakeDraft) {
+  async function handleAddOrderToGroup(
+    values: OrderIntakeDraft,
+    promo: Promo | null,
+  ) {
     if (!createdGroup?.id) {
       throw new Error('Grup pickup tidak ditemukan.');
     }
@@ -913,12 +1008,29 @@ export function NewOrderManager({
       throw new Error('Layanan yang dipilih tidak ditemukan.');
     }
 
+    const pricing = buildOrderPriceSnapshot({
+      servicePrice: service.price,
+      serviceKind: service.kind,
+      promo,
+      now: new Date(),
+      timezone: settings.timezone,
+    });
+
+    if (!pricing.valid) {
+      throw new Error(pricing.error ?? 'Promo tidak valid.');
+    }
+
     const client = getSupabaseClient();
     const created = await createOrder(client, {
       pickupGroupId: createdGroup.id,
       serviceName: service.name,
       servicePrice: service.price,
       serviceKind: service.kind,
+      promoName: pricing.snapshot.promoName,
+      discountType: pricing.snapshot.discountType,
+      discountValue: pricing.snapshot.discountValue,
+      discountAmount: pricing.snapshot.discountAmount,
+      finalPrice: pricing.snapshot.finalPrice,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,
@@ -1012,14 +1124,35 @@ export function NewOrderManager({
             <div>
               <dt>Layanan (snapshot)</dt>
               <dd>
-                {createdOrder.serviceName} ·{' '}
-                {formatRupiah(createdOrder.servicePrice)}
+                {createdOrder.serviceName}
                 {createdOrder.serviceKind === 'package' ? (
                   <span className="item-row__badge item-row__badge--warning">
                     {serviceKindLabel(createdOrder.serviceKind)}
                   </span>
                 ) : null}
               </dd>
+            </div>
+            <div>
+              <dt>Harga Layanan</dt>
+              <dd>{formatRupiah(createdOrder.servicePrice)}</dd>
+            </div>
+            <div>
+              <dt>Promo (snapshot)</dt>
+              <dd>
+                {formatOrderPromoSnapshot({
+                  promoName: createdOrder.promoName,
+                  discountType: createdOrder.discountType,
+                  discountValue: createdOrder.discountValue,
+                }) ?? 'Tanpa promo'}
+              </dd>
+            </div>
+            <div>
+              <dt>Diskon</dt>
+              <dd>{formatRupiah(createdOrder.discountAmount)}</dd>
+            </div>
+            <div>
+              <dt>Harga akhir</dt>
+              <dd>{formatRupiah(createdOrder.finalPrice)}</dd>
             </div>
             <div>
               <dt>Estimasi selesai</dt>
@@ -1075,12 +1208,12 @@ export function NewOrderManager({
                 {createdBilling
                   ? formatRupiah(createdBilling.totalTagihan)
                   : formatRupiah(
-                      createdOrder.servicePrice + createdGroup.ongkir,
+                      createdOrder.finalPrice + createdGroup.ongkir,
                     )}
                 {createdBilling ? (
                   <span className="order-billing-detail">
-                    Total Layanan{' '}
-                    {formatRupiah(createdBilling.totalServicePrice)}
+                    Total harga akhir{' '}
+                    {formatRupiah(createdBilling.totalFinalPrice)}
                     {' + '}
                     Ongkir{' '}
                     {!createdAntarJemput
@@ -1164,9 +1297,10 @@ export function NewOrderManager({
               </p>
             )}
             <p>
-              Pilih Layanan dan isi intake. Order baru berstatus Baru dan harga
-              Layanan disimpan sebagai snapshot. Ongkir dan gratis ongkir
-              dihitung ulang untuk total Layanan grup.
+              Pilih Layanan, isi intake, dan bila perlu pilih Promo. Order baru
+              berstatus Baru dan harga Layanan, Promo, Diskon, serta harga akhir
+              disimpan sebagai snapshot. Ongkir dan gratis ongkir dihitung ulang
+              untuk total harga akhir grup.
             </p>
           </div>
 
@@ -1180,6 +1314,7 @@ export function NewOrderManager({
             key={addOrderKey}
             settings={settings}
             services={services}
+            promos={promos}
             submitLabel="Tambah Order"
             onSubmit={handleAddOrderToGroup}
             onCancel={() => setView('created')}
@@ -1702,11 +1837,11 @@ export function NewOrderManager({
                               {calculation.distanceKm.toFixed(2)} km,
                               dibulatkan ke atas menjadi {calculation.roundedKm}{' '}
                               km.
-                              {calculation.freeShipping && servicePrice > 0
-                                ? ` Gratis ongkir karena total Layanan ${formatRupiah(servicePrice)} mencapai batas.`
+                              {calculation.freeShipping && orderFinalPrice > 0
+                                ? ` Gratis ongkir karena total harga akhir ${formatRupiah(orderFinalPrice)} mencapai batas.`
                                 : ''}
-                              {servicePrice === 0
-                                ? ' Ongkir final dihitung ulang setelah Layanan dipilih di langkah Detail Order.'
+                              {orderFinalPrice === 0
+                                ? ' Ongkir final dihitung ulang setelah Layanan dan Promo dipilih di langkah Detail Order.'
                                 : ''}
                             </p>
                           </>
@@ -1787,9 +1922,10 @@ export function NewOrderManager({
                 <section className="form-section">
                   <h2>3. Detail Order</h2>
                   <p className="form-section__note">
-                    Pilih Layanan dan lengkapi intake. Nama dan harga Layanan
-                    disimpan sebagai snapshot; Estimasi selesai terisi otomatis
-                    dan bisa diedit.
+                    Pilih Layanan, lengkapi intake, dan pilih Promo bila
+                    berlaku. Nama dan harga Layanan, snapshot Promo, Diskon,
+                    serta harga akhir disimpan saat Order dibuat; Estimasi
+                    selesai terisi otomatis dan bisa diedit.
                   </p>
 
                   <OrderIntakeFields
@@ -1800,6 +1936,18 @@ export function NewOrderManager({
                     values={intake}
                     errors={intakeErrors}
                     onChange={handleIntakeChange}
+                    disabled={saving}
+                  />
+
+                  <OrderPromoFields
+                    idPrefix="new-order"
+                    settings={settings}
+                    services={services}
+                    serviceId={intake.serviceId}
+                    promos={promos}
+                    selectedPromoId={selectedPromoId}
+                    onPromoChange={handlePromoChange}
+                    error={promoError}
                     disabled={saving}
                   />
                 </section>

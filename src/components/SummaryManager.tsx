@@ -121,8 +121,11 @@ function OrderList({
               {order.customerName || 'Pelanggan tidak diketahui'}
             </p>
             <p className="item-row__meta">
-              Layanan: {order.serviceName} ·{' '}
-              {formatRupiah(order.servicePrice)}
+              Layanan: {order.serviceName} · Harga akhir{' '}
+              {formatRupiah(order.finalPrice)}
+              {order.discountAmount > 0
+                ? ` (Harga Layanan ${formatRupiah(order.servicePrice)}, Diskon ${formatRupiah(order.discountAmount)})`
+                : ''}
             </p>
             <p className="item-row__meta">
               Estimasi selesai:{' '}

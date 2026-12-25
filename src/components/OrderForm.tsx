@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import type { BrandSettings } from '../lib/domain/brand';
 import {
+  availablePromosForOrder,
+  buildOrderPriceSnapshot,
+} from '../lib/domain/order-pricing';
+import {
   validateOrderIntake,
   type OrderField,
   type OrderIntakeDraft,
 } from '../lib/domain/order';
+import type { Promo } from '../lib/domain/promo';
 import type { Service, ServiceKind } from '../lib/domain/service';
 import {
   describeLoadError,
@@ -12,14 +17,16 @@ import {
   isNetworkError,
 } from '../lib/domain/sync';
 import { OrderIntakeFields } from './OrderIntakeFields';
+import { OrderPromoFields } from './OrderPromoFields';
 
 interface OrderFormProps {
   settings: BrandSettings;
   services: Service[];
   initialValues?: OrderIntakeDraft;
   snapshotOption?: { name: string; price: number; kind?: ServiceKind } | null;
+  promos?: Promo[];
   submitLabel: string;
-  onSubmit: (values: OrderIntakeDraft) => Promise<void> | void;
+  onSubmit: (values: OrderIntakeDraft, promo: Promo | null) => Promise<void> | void;
   onCancel?: () => void;
 }
 
@@ -49,6 +56,7 @@ export function OrderForm({
   services,
   initialValues,
   snapshotOption = null,
+  promos,
   submitLabel,
   onSubmit,
   onCancel,
@@ -56,9 +64,13 @@ export function OrderForm({
   const [values, setValues] = useState<OrderIntakeDraft>(() =>
     initialValues ? { ...initialValues } : EmptyOrderIntake(),
   );
+  const [promoId, setPromoId] = useState('');
   const [errors, setErrors] = useState<Partial<Record<OrderField, string>>>({});
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const promoEnabled = promos !== undefined && !snapshotOption;
 
   function handleIntakeChange(
     next: OrderIntakeDraft,
@@ -78,7 +90,40 @@ export function OrderForm({
 
       return updated;
     });
+
+    if (changedFields.includes('serviceId')) {
+      const nextService = services.find((item) => item.id === next.serviceId);
+      if (nextService?.kind === 'package') {
+        setPromoId('');
+      }
+    }
+
+    setPromoError(null);
     setFormError(null);
+  }
+
+  function handlePromoChange(nextPromoId: string) {
+    setPromoId(nextPromoId);
+    setPromoError(null);
+    setFormError(null);
+  }
+
+  function resolveSelectedPromo(
+    service: Service | null,
+    now: Date,
+  ): Promo | null {
+    if (!promoEnabled || !promos || !promoId) {
+      return null;
+    }
+
+    return (
+      availablePromosForOrder({
+        promos,
+        serviceKind: service?.kind,
+        now,
+        timezone: settings.timezone,
+      }).find((promo) => promo.id === promoId) ?? null
+    );
   }
 
   async function handleSubmit(event: { preventDefault: () => void }) {
@@ -104,12 +149,44 @@ export function OrderForm({
       return;
     }
 
+    const selectedService =
+      services.find((item) => item.id === normalized.serviceId) ?? null;
+    const now = new Date();
+    const selectedPromo = resolveSelectedPromo(selectedService, now);
+
+    if (promoEnabled && promos && promoId && !selectedPromo) {
+      const message =
+        selectedService?.kind === 'package'
+          ? 'Promo tidak dapat dipakai untuk Layanan Paket.'
+          : 'Promo yang dipilih tidak lagi berlaku hari ini.';
+      setPromoError(message);
+      setFormError(message);
+      return;
+    }
+
+    if (selectedService && selectedPromo) {
+      const pricing = buildOrderPriceSnapshot({
+        servicePrice: selectedService.price,
+        serviceKind: selectedService.kind,
+        promo: selectedPromo,
+        now,
+        timezone: settings.timezone,
+      });
+
+      if (!pricing.valid) {
+        const message = pricing.error ?? 'Promo tidak valid.';
+        setPromoError(message);
+        setFormError(message);
+        return;
+      }
+    }
+
     setSaving(true);
     setFormError(null);
 
     try {
       setValues(normalized);
-      await onSubmit(normalized);
+      await onSubmit(normalized, selectedPromo);
     } catch (error) {
       setFormError(errorMessage(error, 'Gagal menyimpan Order. Coba lagi.'));
     } finally {
@@ -134,6 +211,20 @@ export function OrderForm({
         disabled={saving}
         onChange={handleIntakeChange}
       />
+
+      {promoEnabled ? (
+        <OrderPromoFields
+          idPrefix="order"
+          settings={settings}
+          services={services}
+          serviceId={values.serviceId}
+          promos={promos ?? []}
+          selectedPromoId={promoId}
+          onPromoChange={handlePromoChange}
+          error={promoError}
+          disabled={saving}
+        />
+      ) : null}
 
       <div className="manager-form__actions">
         {onCancel ? (

@@ -23,6 +23,7 @@ import {
   type Payment,
   type PaymentDraft,
 } from '../lib/domain/payment';
+import { formatOrderPromoSnapshot } from '../lib/domain/order-pricing';
 import {
   formatPickupGroupLocation,
   formatPickupGroupSchedule,
@@ -229,21 +230,21 @@ export function OrderManager({
         continue;
       }
 
-      const totalServicePrice = groupOrders
+      const totalFinalPrice = groupOrders
         .filter(isBillableOrder)
         .reduce(
           (sum, order) =>
-            Number.isFinite(order.servicePrice) && order.servicePrice > 0
-              ? sum + order.servicePrice
+            Number.isFinite(order.finalPrice) && order.finalPrice > 0
+              ? sum + order.finalPrice
               : sum,
           0,
         );
 
       map.set(groupId, {
-        totalServicePrice,
+        totalFinalPrice,
         freeShipping: group.ongkir === 0 && group.normalOngkir > 0,
         ongkir: group.ongkir,
-        totalTagihan: totalServicePrice + group.ongkir,
+        totalTagihan: totalFinalPrice + group.ongkir,
       });
     }
 
@@ -338,6 +339,11 @@ export function OrderManager({
       serviceName,
       servicePrice,
       serviceKind,
+      promoName: editingOrder.promoName,
+      discountType: editingOrder.discountType,
+      discountValue: editingOrder.discountValue,
+      discountAmount: editingOrder.discountAmount,
+      finalPrice: editingOrder.finalPrice,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,
@@ -728,8 +734,11 @@ export function OrderManager({
                     </p>
                     <p className="item-row__meta">
                       Layanan: {order.serviceName}
-                      {order.serviceKind === 'package' ? ' (Paket)' : ''} ·{' '}
-                      {formatRupiah(order.servicePrice)}
+                      {order.serviceKind === 'package' ? ' (Paket)' : ''} ·
+                      Harga akhir {formatRupiah(order.finalPrice)}
+                      {order.discountAmount > 0
+                        ? ` · Harga Layanan ${formatRupiah(order.servicePrice)} · Diskon ${formatRupiah(order.discountAmount)}`
+                        : ''}
                     </p>
                     <p className="item-row__meta">
                       Estimasi selesai:{' '}
@@ -843,14 +852,35 @@ export function OrderManager({
               <div>
                 <dt>Layanan (snapshot)</dt>
                 <dd>
-                  {selectedOrder.serviceName} ·{' '}
-                  {formatRupiah(selectedOrder.servicePrice)}
+                  {selectedOrder.serviceName}
                   {selectedOrder.serviceKind === 'package' ? (
                     <span className="item-row__badge item-row__badge--warning">
                       {serviceKindLabel(selectedOrder.serviceKind)}
                     </span>
                   ) : null}
                 </dd>
+              </div>
+              <div>
+                <dt>Harga Layanan</dt>
+                <dd>{formatRupiah(selectedOrder.servicePrice)}</dd>
+              </div>
+              <div>
+                <dt>Promo (snapshot)</dt>
+                <dd>
+                  {formatOrderPromoSnapshot({
+                    promoName: selectedOrder.promoName,
+                    discountType: selectedOrder.discountType,
+                    discountValue: selectedOrder.discountValue,
+                  }) ?? 'Tanpa promo'}
+                </dd>
+              </div>
+              <div>
+                <dt>Diskon</dt>
+                <dd>{formatRupiah(selectedOrder.discountAmount)}</dd>
+              </div>
+              <div>
+                <dt>Harga akhir</dt>
+                <dd>{formatRupiah(selectedOrder.finalPrice)}</dd>
               </div>
               <div>
                 <dt>Estimasi selesai</dt>
@@ -892,7 +922,8 @@ export function OrderManager({
                     : '-'}
                   {selectedBilling ? (
                     <span className="order-billing-detail">
-                      Total Layanan {formatRupiah(selectedBilling.totalServicePrice)}
+                      Total harga akhir{' '}
+                      {formatRupiah(selectedBilling.totalFinalPrice)}
                       {' + '}
                       Ongkir{' '}
                       {selectedBilling.freeShipping

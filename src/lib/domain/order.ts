@@ -4,6 +4,7 @@ import {
   normalizeServiceKind,
   type ServiceKind,
 } from './service';
+import type { DiscountType } from './promo';
 
 export const ORDER_STATUSES = [
   'Baru',
@@ -34,6 +35,11 @@ export interface Order {
   serviceName: string;
   servicePrice: number;
   serviceKind: ServiceKind;
+  promoName: string | null;
+  discountType: DiscountType | null;
+  discountValue: number | null;
+  discountAmount: number;
+  finalPrice: number;
   material: string;
   brandModel: string;
   looseSole: boolean;
@@ -256,13 +262,13 @@ export function validateOrderIntake(
 }
 
 export interface GroupBillingInput {
-  servicePrices: number[];
+  finalPrices: number[];
   normalOngkir: number;
   freeShippingMin: number;
 }
 
 export interface GroupBilling {
-  totalServicePrice: number;
+  totalFinalPrice: number;
   freeShipping: boolean;
   ongkir: number;
   totalTagihan: number;
@@ -271,7 +277,7 @@ export interface GroupBilling {
 export function calculateGroupBilling(
   input: GroupBillingInput,
 ): GroupBilling {
-  const totalServicePrice = input.servicePrices.reduce(
+  const totalFinalPrice = input.finalPrices.reduce(
     (sum, price) =>
       Number.isFinite(price) && price > 0 ? sum + price : sum,
     0,
@@ -283,14 +289,14 @@ export function calculateGroupBilling(
   const freeShippingMin = Number.isFinite(input.freeShippingMin)
     ? Math.max(0, input.freeShippingMin)
     : 0;
-  const freeShipping = totalServicePrice >= freeShippingMin;
+  const freeShipping = totalFinalPrice >= freeShippingMin;
   const ongkir = freeShipping ? 0 : normalOngkir;
 
   return {
-    totalServicePrice,
+    totalFinalPrice,
     freeShipping,
     ongkir,
-    totalTagihan: totalServicePrice + ongkir,
+    totalTagihan: totalFinalPrice + ongkir,
   };
 }
 

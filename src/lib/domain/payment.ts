@@ -154,17 +154,17 @@ export function paymentFromDraft(draft: PaymentDraft): Payment {
 }
 
 export function calculateTotalTagihan(
-  servicePrices: number[],
+  finalPrices: number[],
   ongkir: number,
 ): number {
-  const totalServicePrice = servicePrices.reduce(
+  const totalFinalPrice = finalPrices.reduce(
     (sum, price) =>
       Number.isFinite(price) && price > 0 ? sum + price : sum,
     0,
   );
   const safeOngkir = Number.isFinite(ongkir) && ongkir > 0 ? ongkir : 0;
 
-  return totalServicePrice + safeOngkir;
+  return totalFinalPrice + safeOngkir;
 }
 
 export function derivePaymentStatus(input: {

@@ -14,6 +14,13 @@ import {
   type OrderHistoryEntry,
   type OrderStatus,
 } from './domain/order';
+import {
+  calculateDiscountAmount,
+  calculateFinalPrice,
+  isValidPromoDiscount,
+  type OrderPriceSnapshot,
+} from './domain/order-pricing';
+import { isDiscountType, type DiscountType } from './domain/promo';
 import type { ServiceKind } from './domain/service';
 
 interface EmbeddedCustomer {
@@ -35,6 +42,11 @@ interface OrderRow {
   service_name: string;
   service_price: number | string;
   service_kind?: string;
+  promo_name?: string | null;
+  promo_discount_type?: string | null;
+  promo_discount_value?: number | string | null;
+  discount_amount?: number | string | null;
+  final_price?: number | string | null;
   material: string;
   brand_model: string | null;
   loose_sole: boolean;
@@ -95,13 +107,34 @@ function toOrderStatus(value: string): OrderStatus {
 
 function fromRow(row: OrderRow): Order {
   const group = groupFromRow(row);
+  const servicePrice = Number(row.service_price);
+  const discountAmount = Number(row.discount_amount ?? 0);
+  const discountValue =
+    row.promo_discount_value === null ||
+    row.promo_discount_value === undefined
+      ? null
+      : Number(row.promo_discount_value);
+  const finalPrice =
+    row.final_price === null || row.final_price === undefined
+      ? servicePrice - (Number.isFinite(discountAmount) ? discountAmount : 0)
+      : Number(row.final_price);
 
   return {
     id: row.id,
     pickupGroupId: row.pickup_group_id,
     serviceName: row.service_name,
-    servicePrice: Number(row.service_price),
+    servicePrice,
     serviceKind: orderServiceKind(row.service_kind ?? DEFAULT_ORDER_SERVICE_KIND),
+    promoName:
+      typeof row.promo_name === 'string' && row.promo_name.trim()
+        ? row.promo_name.trim()
+        : null,
+    discountType: isDiscountType(row.promo_discount_type)
+      ? row.promo_discount_type
+      : null,
+    discountValue,
+    discountAmount: Number.isFinite(discountAmount) ? discountAmount : 0,
+    finalPrice: Number.isFinite(finalPrice) ? finalPrice : servicePrice,
     material: row.material,
     brandModel: row.brand_model ?? '',
     looseSole: row.loose_sole,
@@ -123,6 +156,11 @@ export interface OrderSnapshotInput {
   serviceName: string;
   servicePrice: number;
   serviceKind: ServiceKind;
+  promoName?: string | null;
+  discountType?: DiscountType | null;
+  discountValue?: number | null;
+  discountAmount?: number;
+  finalPrice?: number;
   material: string;
   brandModel: string;
   looseSole: boolean;
@@ -134,6 +172,23 @@ export interface OrderSnapshotInput {
 
 export interface NewOrderInput extends OrderSnapshotInput {
   pickupGroupId: string;
+}
+
+function priceSnapshotFromInput(input: OrderSnapshotInput): OrderPriceSnapshot {
+  const discountAmount = input.discountAmount ?? 0;
+  const promoName = input.promoName?.trim() ? input.promoName.trim() : null;
+  const discountType = input.discountType ?? null;
+  const discountValue = input.discountValue ?? null;
+
+  return {
+    promoName,
+    discountType,
+    discountValue,
+    discountAmount,
+    finalPrice:
+      input.finalPrice ??
+      calculateFinalPrice(input.servicePrice, discountAmount),
+  };
 }
 
 function assertSnapshotValid(input: OrderSnapshotInput) {
@@ -151,6 +206,71 @@ function assertSnapshotValid(input: OrderSnapshotInput) {
   const kindValidation = validateOrderServiceKind(input.serviceKind);
   if (!kindValidation.valid) {
     throw new Error(kindValidation.error ?? 'Jenis Layanan snapshot tidak valid.');
+  }
+
+  const serviceKind = orderServiceKind(input.serviceKind);
+  const snapshot = priceSnapshotFromInput(input);
+
+  if (!Number.isInteger(snapshot.discountAmount) || snapshot.discountAmount < 0) {
+    throw new Error('Diskon harus berupa angka bulat 0 atau lebih.');
+  }
+
+  if (snapshot.discountAmount > input.servicePrice) {
+    throw new Error('Diskon tidak boleh melebihi harga Layanan.');
+  }
+
+  const expectedFinalPrice = calculateFinalPrice(
+    input.servicePrice,
+    snapshot.discountAmount,
+  );
+
+  if (
+    !Number.isInteger(snapshot.finalPrice) ||
+    snapshot.finalPrice < 0 ||
+    snapshot.finalPrice !== expectedFinalPrice
+  ) {
+    throw new Error('Harga akhir harus sama dengan harga Layanan dikurangi Diskon.');
+  }
+
+  const hasPromo =
+    snapshot.promoName !== null ||
+    snapshot.discountType !== null ||
+    snapshot.discountValue !== null;
+
+  if (hasPromo) {
+    if (
+      snapshot.promoName === null ||
+      snapshot.discountType === null ||
+      snapshot.discountValue === null
+    ) {
+      throw new Error('Snapshot Promo harus berisi nama, tipe, dan nilai diskon.');
+    }
+
+    if (serviceKind === 'package') {
+      throw new Error('Promo tidak dapat dipakai untuk Layanan Paket.');
+    }
+
+    if (!isDiscountType(snapshot.discountType)) {
+      throw new Error('Tipe diskon snapshot Promo tidak valid.');
+    }
+
+    if (
+      !isValidPromoDiscount(snapshot.discountType, snapshot.discountValue)
+    ) {
+      throw new Error('Nilai diskon snapshot Promo tidak valid.');
+    }
+
+    const expectedDiscount = calculateDiscountAmount({
+      servicePrice: input.servicePrice,
+      discountType: snapshot.discountType,
+      discountValue: snapshot.discountValue,
+    });
+
+    if (snapshot.discountAmount !== expectedDiscount) {
+      throw new Error('Diskon tidak sesuai dengan snapshot Promo.');
+    }
+  } else if (snapshot.discountAmount !== 0) {
+    throw new Error('Order tanpa Promo harus memiliki Diskon 0.');
   }
 
   if (!input.material.trim()) {
@@ -171,10 +291,16 @@ function assertSnapshotValid(input: OrderSnapshotInput) {
 }
 
 function toSnapshotPayload(input: OrderSnapshotInput) {
+  const snapshot = priceSnapshotFromInput(input);
+
   return {
     service_name: input.serviceName.trim(),
     service_price: input.servicePrice,
     service_kind: orderServiceKind(input.serviceKind),
+    promo_name: snapshot.promoName,
+    promo_discount_type: snapshot.discountType,
+    promo_discount_value: snapshot.discountValue,
+    discount_amount: snapshot.discountAmount,
     material: input.material.trim(),
     brand_model: input.brandModel.trim(),
     loose_sole: input.looseSole,
@@ -500,7 +626,7 @@ export async function recalculatePickupGroupOngkir(
 
   const ordersResult = await client
     .from('orders')
-    .select('service_price')
+    .select('final_price')
     .eq('pickup_group_id', pickupGroupId)
     .neq('status', 'Dibatalkan');
 
@@ -508,12 +634,12 @@ export async function recalculatePickupGroupOngkir(
     throw new Error(ordersResult.error.message);
   }
 
-  const servicePrices = (
-    (ordersResult.data ?? []) as { service_price: number | string }[]
-  ).map((row) => Number(row.service_price));
+  const finalPrices = (
+    (ordersResult.data ?? []) as { final_price: number | string }[]
+  ).map((row) => Number(row.final_price));
 
   const billing = calculateGroupBilling({
-    servicePrices,
+    finalPrices,
     normalOngkir: tanpaAntarJemput
       ? 0
       : Number(group.normal_ongkir ?? group.ongkir),

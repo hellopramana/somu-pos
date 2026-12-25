@@ -17,6 +17,8 @@ import {
   type PaymentDraft,
   type PaymentSummary,
 } from '../lib/domain/payment';
+import { buildOrderPriceSnapshot } from '../lib/domain/order-pricing';
+import type { Promo } from '../lib/domain/promo';
 import {
   ANTAR_JEMPUT_MODE,
   MAX_OVERRIDE_NOTE_LENGTH,
@@ -53,6 +55,7 @@ import {
   fetchPickupGroups,
   updatePickupGroup,
 } from '../lib/pickup-data';
+import { fetchPromos } from '../lib/promo-data';
 import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
 import { OrderForm } from './OrderForm';
@@ -100,6 +103,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [promos, setPromos] = useState<Promo[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<PickupGroupDraft>(EMPTY_DRAFT);
@@ -125,14 +129,21 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
 
     try {
       const client = getSupabaseClient();
-      const [customerList, groupList, serviceList, orderList, paymentList] =
-        await Promise.all([
-          fetchCustomers(client),
-          fetchPickupGroups(client),
-          fetchServices(client),
-          fetchOrders(client),
-          fetchPayments(client),
-        ]);
+      const [
+        customerList,
+        groupList,
+        serviceList,
+        promoList,
+        orderList,
+        paymentList,
+      ] = await Promise.all([
+        fetchCustomers(client),
+        fetchPickupGroups(client),
+        fetchServices(client),
+        fetchPromos(client),
+        fetchOrders(client),
+        fetchPayments(client),
+      ]);
       setCustomers(customerList);
       setGroups(
         sortGroups(
@@ -140,6 +151,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
         ),
       );
       setServices(serviceList);
+      setPromos(promoList);
       setOrders(orderList);
       setPayments(paymentList);
     } catch (error) {
@@ -208,7 +220,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       }
 
       const list = pricesByGroup.get(order.pickupGroupId) ?? [];
-      list.push(order.servicePrice);
+      list.push(order.finalPrice);
       pricesByGroup.set(order.pickupGroupId, list);
     }
 
@@ -457,7 +469,10 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
     );
   }
 
-  async function handleCreateOrder(values: OrderIntakeDraft) {
+  async function handleCreateOrder(
+    values: OrderIntakeDraft,
+    promo: Promo | null,
+  ) {
     if (!orderGroup?.id) {
       throw new Error('Grup pickup tidak ditemukan.');
     }
@@ -470,12 +485,29 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
       throw new Error('Layanan yang dipilih tidak ditemukan.');
     }
 
+    const pricing = buildOrderPriceSnapshot({
+      servicePrice: service.price,
+      serviceKind: service.kind,
+      promo,
+      now: new Date(),
+      timezone: settings.timezone,
+    });
+
+    if (!pricing.valid) {
+      throw new Error(pricing.error ?? 'Promo tidak valid.');
+    }
+
     const client = getSupabaseClient();
     const created = await createOrder(client, {
       pickupGroupId: orderGroup.id,
       serviceName: service.name,
       servicePrice: service.price,
       serviceKind: service.kind,
+      promoName: pricing.snapshot.promoName,
+      discountType: pricing.snapshot.discountType,
+      discountValue: pricing.snapshot.discountValue,
+      discountAmount: pricing.snapshot.discountAmount,
+      finalPrice: pricing.snapshot.finalPrice,
       material: values.material,
       brandModel: values.brandModel,
       looseSole: values.looseSole,
@@ -786,9 +818,10 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
               )}
             </p>
             <p>
-              Pilih Layanan dan isi intake. Setiap Order baru berstatus Baru dan
-              harga Layanan disimpan sebagai snapshot. Tambahkan satu atau lebih
-              Order ke grup ini.
+              Pilih Layanan, isi intake, dan bila perlu pilih Promo. Setiap Order
+              baru berstatus Baru dan harga Layanan, Promo, Diskon, serta harga
+              akhir disimpan sebagai snapshot. Tambahkan satu atau lebih Order ke
+              grup ini.
             </p>
           </div>
 
@@ -802,6 +835,7 @@ export function PickupGroupManager({ settings }: PickupGroupManagerProps) {
             key={orderFormKey}
             settings={settings}
             services={services}
+            promos={promos}
             submitLabel="Tambah Order"
             onSubmit={handleCreateOrder}
             onCancel={closeOrderForm}
