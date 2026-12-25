@@ -22,6 +22,11 @@ import {
 } from './domain/order-pricing';
 import { isDiscountType, type DiscountType } from './domain/promo';
 import type { ServiceKind } from './domain/service';
+import type { PickupGroup } from './domain/pickup';
+import {
+  assertValidPickupGroup,
+  updatePickupGroup,
+} from './pickup-data';
 
 interface EmbeddedCustomer {
   name: string;
@@ -388,6 +393,58 @@ export async function updateOrder(
   }
 
   return fromRow(data as OrderRow);
+}
+
+export interface UpdateOrderWithPickupGroupInput {
+  orderId: string;
+  pickupGroupId: string;
+  order: OrderSnapshotInput;
+  group: PickupGroup;
+  freeShippingMin: number;
+}
+
+export interface UpdateOrderWithPickupGroupResult {
+  order: Order;
+  group: PickupGroup;
+  billing: GroupBilling;
+}
+
+export async function updateOrderWithPickupGroup(
+  client: SupabaseClient,
+  input: UpdateOrderWithPickupGroupInput,
+): Promise<UpdateOrderWithPickupGroupResult> {
+  if (!input.orderId.trim()) {
+    throw new Error('Order tidak ditemukan.');
+  }
+
+  if (!input.pickupGroupId.trim()) {
+    throw new Error('Grup pickup tidak ditemukan.');
+  }
+
+  assertSnapshotValid(input.order);
+  assertValidPickupGroup(input.group);
+
+  const updatedGroup = await updatePickupGroup(
+    client,
+    input.pickupGroupId,
+    input.group,
+  );
+  const updatedOrder = await updateOrder(client, input.orderId, input.order);
+  const billing = await recalculatePickupGroupOngkir(
+    client,
+    input.pickupGroupId,
+    input.freeShippingMin,
+  );
+
+  return {
+    order: updatedOrder,
+    group: {
+      ...updatedGroup,
+      id: updatedGroup.id ?? input.pickupGroupId,
+      ongkir: billing.ongkir,
+    },
+    billing,
+  };
 }
 
 export interface DeleteOrderResult {

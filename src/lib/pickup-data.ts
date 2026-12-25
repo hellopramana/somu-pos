@@ -102,7 +102,7 @@ function toPayload(group: PickupGroup) {
   };
 }
 
-function assertValid(group: PickupGroup) {
+export function assertValidPickupGroup(group: PickupGroup): void {
   const validation = validatePickupGroup({
     customerId: group.customerId,
     pickupMode: group.pickupMode,
@@ -163,7 +163,7 @@ export async function createPickupGroup(
   client: SupabaseClient,
   group: PickupGroup,
 ): Promise<PickupGroup> {
-  assertValid(group);
+  assertValidPickupGroup(group);
 
   const { data, error } = await client
     .from('pickup_groups')
@@ -183,7 +183,7 @@ export async function updatePickupGroup(
   id: string,
   group: PickupGroup,
 ): Promise<PickupGroup> {
-  assertValid(group);
+  assertValidPickupGroup(group);
 
   const { data, error } = await client
     .from('pickup_groups')

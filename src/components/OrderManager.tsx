@@ -9,6 +9,8 @@ import {
   TrashIcon,
 } from '@radix-ui/react-icons';
 import type { BrandSettings } from '../lib/domain/brand';
+import type { Customer } from '../lib/domain/customer';
+import type { Promo } from '../lib/domain/promo';
 import {
   ORDER_STATUSES,
   formatOrderDate,
@@ -22,9 +24,9 @@ import {
   type GroupBilling,
   type Order,
   type OrderHistoryEntry,
-  type OrderIntakeDraft,
   type OrderStatus,
 } from '../lib/domain/order';
+import type { EditOrderPayloads } from '../lib/domain/edit-order';
 import {
   DEFAULT_ORDER_TABLE_PAGE_SIZE,
   DEFAULT_ORDER_TABLE_SORT,
@@ -55,7 +57,6 @@ import {
   formatRupiah,
   serviceKindLabel,
   type Service,
-  type ServiceKind,
 } from '../lib/domain/service';
 import { buildOrderWaData } from '../lib/domain/wa-message';
 import {
@@ -70,13 +71,15 @@ import {
   fetchOrders,
   recalculatePickupGroupOngkir,
   setOrderRewash,
-  updateOrder,
+  updateOrderWithPickupGroup,
 } from '../lib/order-data';
 import { createPayment, fetchPayments } from '../lib/payment-data';
+import { fetchCustomers } from '../lib/customer-data';
 import { fetchPickupGroups } from '../lib/pickup-data';
+import { fetchPromos } from '../lib/promo-data';
 import { fetchServices } from '../lib/service-data';
 import { getSupabaseClient } from '../lib/supabase';
-import { OrderForm } from './OrderForm';
+import { OrderEditForm } from './OrderEditForm';
 import { OrderPhotoManager } from './OrderPhotoManager';
 import { PaymentSection } from './PaymentSection';
 import { WaMessagePanel } from './WaMessagePanel';
@@ -87,8 +90,6 @@ interface OrderManagerProps {
   onFocusHandled?: () => void;
   onNewOrder?: () => void;
 }
-
-const SNAPSHOT_SERVICE_ID = '__snapshot__';
 
 const ORDER_DETAIL_TABS = [
   { id: 'ringkasan', label: 'Ringkasan' },
@@ -106,29 +107,6 @@ function errorMessage(error: unknown, fallback: string): string {
   }
 
   return error instanceof Error && error.message ? error.message : fallback;
-}
-
-function toEditInitial(order: Order): {
-  values: OrderIntakeDraft;
-  snapshotOption: { name: string; price: number; kind: ServiceKind } | null;
-} {
-  return {
-    values: {
-      serviceId: SNAPSHOT_SERVICE_ID,
-      material: order.material,
-      brandModel: order.brandModel,
-      looseSole: order.looseSole,
-      initialCondition: order.initialCondition,
-      riskApproved: order.riskApproved,
-      notes: order.notes,
-      estimatedCompletionDate: order.estimatedCompletionDate,
-    },
-    snapshotOption: {
-      name: order.serviceName,
-      price: order.servicePrice,
-      kind: order.serviceKind,
-    },
-  };
 }
 
 function sortHeaderAriaSort(
@@ -183,6 +161,8 @@ export function OrderManager({
   const [orders, setOrders] = useState<Order[]>([]);
   const [groups, setGroups] = useState<PickupGroup[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [promos, setPromos] = useState<Promo[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -219,15 +199,26 @@ export function OrderManager({
 
     try {
       const client = getSupabaseClient();
-      const [orderList, groupList, serviceList, paymentList] = await Promise.all([
+      const [
+        orderList,
+        groupList,
+        serviceList,
+        customerList,
+        promoList,
+        paymentList,
+      ] = await Promise.all([
         fetchOrders(client),
         fetchPickupGroups(client),
         fetchServices(client),
+        fetchCustomers(client),
+        fetchPromos(client),
         fetchPayments(client),
       ]);
       setOrders(orderList);
       setGroups(groupList);
       setServices(serviceList);
+      setCustomers(customerList);
+      setPromos(promoList);
       setPayments(paymentList);
     } catch (error) {
       setLoadError(
@@ -457,47 +448,54 @@ export function OrderManager({
     setActionError(null);
   }
 
-  async function handleUpdateOrder(values: OrderIntakeDraft) {
+  async function handleUpdateOrder(payload: EditOrderPayloads) {
     if (!editingOrder?.id) {
       throw new Error('Order tidak ditemukan.');
     }
 
-    const serviceName = editingOrder.serviceName;
-    const servicePrice = editingOrder.servicePrice;
-    const serviceKind = editingOrder.serviceKind;
+    const orderId = editingOrder.id;
+    const pickupGroupId = editingOrder.pickupGroupId;
     const client = getSupabaseClient();
-    const updated = await updateOrder(client, editingOrder.id, {
-      serviceName,
-      servicePrice,
-      serviceKind,
-      promoName: editingOrder.promoName,
-      discountType: editingOrder.discountType,
-      discountValue: editingOrder.discountValue,
-      discountAmount: editingOrder.discountAmount,
-      finalPrice: editingOrder.finalPrice,
-      material: values.material,
-      brandModel: values.brandModel,
-      looseSole: values.looseSole,
-      initialCondition: values.initialCondition,
-      riskApproved: values.riskApproved,
-      notes: values.notes,
-      estimatedCompletionDate: values.estimatedCompletionDate,
+    const result = await updateOrderWithPickupGroup(client, {
+      orderId,
+      pickupGroupId,
+      order: payload.order,
+      group: payload.group,
+      freeShippingMin: settings.freeShippingMin,
     });
-
-    const billing = await recalculatePickupGroupOngkir(
-      client,
-      updated.pickupGroupId,
-      settings.freeShippingMin,
-    );
+    const updatedGroup: PickupGroup = {
+      ...result.group,
+      id: result.group.id ?? pickupGroupId,
+      ongkir: result.billing.ongkir,
+    };
+    const updatedOrder = result.order;
 
     setOrders((current) =>
-      current.map((item) => (item.id === updated.id ? updated : item)),
+      current.map((item) => {
+        if (item.id === updatedOrder.id) {
+          return updatedOrder;
+        }
+
+        if (item.pickupGroupId === pickupGroupId) {
+          return {
+            ...item,
+            customerName:
+              updatedOrder.customerName ??
+              updatedGroup.customerName ??
+              item.customerName,
+            customerWaNumber:
+              updatedOrder.customerWaNumber ??
+              updatedGroup.customerWaNumber ??
+              item.customerWaNumber,
+          };
+        }
+
+        return item;
+      }),
     );
     setGroups((current) =>
       current.map((group) =>
-        group.id === updated.pickupGroupId
-          ? { ...group, ongkir: billing.ongkir }
-          : group,
+        group.id === pickupGroupId ? updatedGroup : group,
       ),
     );
     setEditingId(null);
@@ -691,8 +689,14 @@ export function OrderManager({
     setSort(parseOrderTableSortValue(value));
   }
 
-  const editInitial =
-    editingOrder === null ? null : toEditInitial(editingOrder);
+  const editingGroup =
+    editingOrder === null
+      ? null
+      : (groupById.get(editingOrder.pickupGroupId) ?? null);
+  const editingGroupOrders =
+    editingOrder === null
+      ? []
+      : (ordersByGroup.get(editingOrder.pickupGroupId) ?? [editingOrder]);
   const selectedBilling = selectedOrder
     ? (billingByGroup.get(selectedOrder.pickupGroupId) ?? null)
     : null;
@@ -752,7 +756,7 @@ export function OrderManager({
   const hasActiveFilters = Boolean(
     query.trim() || statusFilter || dateFrom || dateTo,
   );
-  const isEditing = Boolean(selectedOrder && editingOrder && editInitial);
+  const isEditing = Boolean(selectedOrder && editingOrder);
   const showPageMessages = !selectedOrder;
 
   return (
@@ -1198,27 +1202,37 @@ export function OrderManager({
                 </div>
               ) : null}
 
-              {isEditing && editingOrder && editInitial ? (
+              {isEditing && editingOrder ? (
                 <div className="order-modal__body">
                   <div className="order-modal__edit">
                     <div className="order-modal__edit-header">
                       <h3>Ubah Order</h3>
                       <p className="form-hint">
-                        Perbarui data intake dan Estimasi selesai. Perubahan
-                        Pelanggan, antar jemput, Layanan, dan Promo belum
-                        tersedia di sini.
+                        Perbarui Pelanggan, antar jemput, Layanan/Paket, Promo,
+                        intake, dan Estimasi selesai. Snapshot harga, Diskon,
+                        harga akhir, serta Ongkir dan gratis ongkir dihitung
+                        ulang saat disimpan.
                       </p>
                     </div>
-                    <OrderForm
-                      key={editingOrder.id}
-                      settings={settings}
-                      services={services}
-                      initialValues={editInitial.values}
-                      snapshotOption={editInitial.snapshotOption}
-                      submitLabel="Simpan perubahan"
-                      onSubmit={handleUpdateOrder}
-                      onCancel={cancelEdit}
-                    />
+                    {editingGroup ? (
+                      <OrderEditForm
+                        key={editingOrder.id}
+                        settings={settings}
+                        order={editingOrder}
+                        group={editingGroup}
+                        groupOrders={editingGroupOrders}
+                        customers={customers}
+                        services={services}
+                        promos={promos}
+                        onSubmit={handleUpdateOrder}
+                        onCancel={cancelEdit}
+                      />
+                    ) : (
+                      <p className="form-error" role="alert">
+                        Grup pickup Order tidak ditemukan. Muat ulang data lalu
+                        coba lagi.
+                      </p>
+                    )}
                   </div>
                 </div>
               ) : (

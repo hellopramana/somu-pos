@@ -158,6 +158,86 @@ export function calculateFinalPrice(
   return Math.max(0, price - discount);
 }
 
+export interface OrderPromoSnapshotInfo {
+  promoName: string;
+  discountType: DiscountType;
+  discountValue: number;
+}
+
+export interface BuildOrderPriceSnapshotFromSnapshotInput {
+  servicePrice: number;
+  serviceKind?: ServiceKind;
+  snapshot: OrderPromoSnapshotInfo | null;
+}
+
+export function validateOrderPromoSnapshot(input: {
+  snapshot: OrderPromoSnapshotInfo | null;
+  serviceKind?: ServiceKind;
+}): OrderPromoValidation {
+  if (!input.snapshot) {
+    return { valid: true };
+  }
+
+  if (normalizeServiceKind(input.serviceKind) === 'package') {
+    return {
+      valid: false,
+      error: 'Promo tidak dapat dipakai untuk Layanan Paket.',
+    };
+  }
+
+  if (
+    typeof input.snapshot.promoName !== 'string' ||
+    !input.snapshot.promoName.trim()
+  ) {
+    return { valid: false, error: 'Nama Promo wajib diisi.' };
+  }
+
+  if (
+    !isValidPromoDiscount(
+      input.snapshot.discountType,
+      input.snapshot.discountValue,
+    )
+  ) {
+    return { valid: false, error: 'Tipe atau nilai diskon Promo tidak valid.' };
+  }
+
+  return { valid: true };
+}
+
+export function buildOrderPriceSnapshotFromPromoSnapshot(
+  input: BuildOrderPriceSnapshotFromSnapshotInput,
+): OrderPriceSnapshotResult {
+  const validation = validateOrderPromoSnapshot({
+    snapshot: input.snapshot,
+    serviceKind: input.serviceKind,
+  });
+
+  if (!validation.valid || !input.snapshot) {
+    return {
+      valid: validation.valid,
+      error: validation.error,
+      snapshot: noPromoSnapshot(input.servicePrice),
+    };
+  }
+
+  const discountAmount = calculateDiscountAmount({
+    servicePrice: input.servicePrice,
+    discountType: input.snapshot.discountType,
+    discountValue: input.snapshot.discountValue,
+  });
+
+  return {
+    valid: true,
+    snapshot: {
+      promoName: input.snapshot.promoName.trim(),
+      discountType: input.snapshot.discountType,
+      discountValue: input.snapshot.discountValue,
+      discountAmount,
+      finalPrice: calculateFinalPrice(input.servicePrice, discountAmount),
+    },
+  };
+}
+
 export function buildOrderPriceSnapshot(
   input: BuildOrderPriceSnapshotInput,
 ): OrderPriceSnapshotResult {

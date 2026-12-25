@@ -25,6 +25,7 @@ interface OrderIntakeFieldsProps {
   values: OrderIntakeDraft;
   errors: Partial<Record<OrderField, string>>;
   snapshotOption?: { name: string; price: number; kind?: ServiceKind } | null;
+  allowSnapshotSelection?: boolean;
   idPrefix?: string;
   disabled?: boolean;
   onChange: (values: OrderIntakeDraft, changedFields: OrderField[]) => void;
@@ -36,11 +37,13 @@ export function OrderIntakeFields({
   values,
   errors,
   snapshotOption = null,
+  allowSnapshotSelection = false,
   idPrefix = 'order',
   disabled = false,
   onChange,
 }: OrderIntakeFieldsProps) {
   const [estimatedEdited, setEstimatedEdited] = useState(false);
+  const snapshotLocked = Boolean(snapshotOption) && !allowSnapshotSelection;
 
   function updateField<K extends OrderField>(
     field: K,
@@ -97,7 +100,7 @@ export function OrderIntakeFields({
           className="field__input"
           value={values.serviceId}
           onChange={(event) => handleServiceChange(event.target.value)}
-          disabled={disabled || Boolean(snapshotOption)}
+          disabled={disabled || snapshotLocked}
         >
           <option value="">Pilih Layanan</option>
           {snapshotOption ? (
@@ -107,7 +110,7 @@ export function OrderIntakeFields({
               {formatRupiah(snapshotOption.price)} (snapshot saat ini)
             </option>
           ) : null}
-          {snapshotOption
+          {snapshotLocked
             ? null
             : services.map((service) => (
                 <option
@@ -126,14 +129,17 @@ export function OrderIntakeFields({
             {errors.serviceId}
           </p>
         ) : null}
-        {!snapshotOption && services.length === 0 ? (
+        {!snapshotLocked && services.length === 0 ? (
           <p className="form-hint">
-            Belum ada Layanan. Tambahkan Layanan di halaman Pengaturan.
+            {snapshotOption
+              ? 'Belum ada Layanan/Paket lain di Pengaturan.'
+              : 'Belum ada Layanan. Tambahkan Layanan di halaman Pengaturan.'}
           </p>
         ) : null}
         <p className="form-hint">
-          Nama dan harga Layanan disimpan saat Order dibuat, jadi perubahan
-          Layanan di Pengaturan tidak mengubah Order ini.
+          {snapshotOption && allowSnapshotSelection
+            ? 'Pilih snapshot saat ini untuk mempertahankan nama, harga, dan jenis Layanan Order ini, atau pilih Layanan/Paket dari daftar untuk memakai data terbaru di Pengaturan.'
+            : 'Nama dan harga Layanan disimpan saat Order dibuat, jadi perubahan Layanan di Pengaturan tidak mengubah Order ini.'}
         </p>
       </div>
 
